@@ -2,6 +2,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -14,14 +15,19 @@ struct Layouts {
     linked: PathBuf,
 }
 
+static FIXTURE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
 impl Layouts {
     fn new() -> Self {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root =
-            std::env::temp_dir().join(format!("weavatrix-layout-{}-{unique}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "weavatrix-layout-{}-{unique}-{}",
+            std::process::id(),
+            FIXTURE_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
         let source = root.join("source");
         let bare = root.join("bare.git");
         let linked = root.join("linked");

@@ -3,6 +3,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -13,14 +14,19 @@ struct Fixture {
     commits: Vec<String>,
 }
 
+static FIXTURE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
 impl Fixture {
     fn new(format: Option<&str>, commit_count: usize) -> Option<Self> {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path =
-            std::env::temp_dir().join(format!("weavatrix-git-{}-{unique}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "weavatrix-git-{}-{unique}-{}",
+            std::process::id(),
+            FIXTURE_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir_all(&path).unwrap();
         let mut init = vec!["init", "-q"];
         let format_arg;
