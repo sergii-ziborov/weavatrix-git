@@ -59,6 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("git fast-import failed".into());
     }
     run(path, &["symbolic-ref", "HEAD", "refs/heads/main"])?;
+    run(path, &["reset", "--hard", "--quiet", "HEAD"])?;
     run(path, &["gc", "--aggressive", "--prune=now"])?;
     println!("{}", Path::new(path).canonicalize()?.display());
     Ok(())
