@@ -123,6 +123,72 @@ fn rejects_invalid_repository_names_and_ids() {
     assert!(empty.is_empty());
 }
 
+#[test]
+fn builds_revision_aware_snapshots_timeline_and_change_sets() {
+    let fixture = Fixture::new();
+    let set = RepositorySet::open([
+        ("left", fixture.left.as_path()),
+        ("right", fixture.right.as_path()),
+    ])
+    .unwrap();
+    let options = HistoryOptions {
+        max_commits: 10,
+        first_parent: true,
+        ..HistoryOptions::default()
+    };
+
+    let histories = set.histories_from(&fixture.shared, options).unwrap();
+    assert_eq!(histories.len(), 2);
+    assert!(histories.iter().all(|history| history.commits.len() == 1));
+
+    let snapshots = set.snapshots_parallel("HEAD").unwrap();
+    assert_eq!(snapshots.len(), 2);
+    assert!(
+        snapshots[0]
+            .snapshot
+            .entries
+            .iter()
+            .any(|entry| entry.path == b"left.txt")
+    );
+    assert!(
+        snapshots[1]
+            .snapshot
+            .entries
+            .iter()
+            .any(|entry| entry.path == b"right.txt")
+    );
+
+    let timeline = set.timeline("HEAD", options).unwrap();
+    assert_eq!(timeline.len(), 4);
+    assert!(
+        timeline
+            .windows(2)
+            .all(|pair| pair[0].committer_time >= pair[1].committer_time)
+    );
+
+    let changes = set.changes_parallel(&fixture.shared, "HEAD").unwrap();
+    assert_eq!(changes.len(), 2);
+    assert!(changes.iter().all(|change_set| {
+        change_set.changes.len() == 1 && change_set.changes[0].kind == ChangeKind::Added
+    }));
+}
+
+#[test]
+fn parallel_open_preserves_repository_order() {
+    let fixture = Fixture::new();
+    let set = RepositorySet::open_parallel([
+        ("left", fixture.left.as_path()),
+        ("right", fixture.right.as_path()),
+    ])
+    .unwrap();
+    assert_eq!(
+        set.ids()
+            .map(|id| set.name(id).unwrap())
+            .collect::<Vec<_>>(),
+        ["left", "right"]
+    );
+}
+
 fn configure(path: &Path) {
     git(path, &["config", "user.name", "Weavatrix Test"]);
     git(path, &["config", "user.email", "test@weavatrix.local"]);

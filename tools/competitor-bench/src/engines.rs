@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use weavatrix_git::{HistoryOptions, ObjectId, Repository};
 
-pub type Error = Box<dyn std::error::Error>;
+pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub struct Engines {
@@ -256,7 +256,7 @@ impl Engines {
     }
 }
 
-fn gix_history_from(
+pub(crate) fn gix_history_from(
     repository: &gix::Repository,
     head: gix::ObjectId,
     max: usize,
@@ -270,7 +270,7 @@ fn gix_history_from(
         .collect()
 }
 
-fn libgit2_history_from(
+pub(crate) fn libgit2_history_from(
     repository: &git2::Repository,
     head: git2::Oid,
     max: usize,

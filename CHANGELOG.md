@@ -2,6 +2,14 @@
 
 All notable changes are documented here.
 
+## 0.2.0 - 2026-07-27
+
+- Add bounded immutable commit snapshots with canonical path, mode, and object evidence.
+- Add revision-aware cross-repository histories, timelines, snapshots, and change sets.
+- Add deterministic parallel repository opening while preserving caller order.
+- Accelerate first-parent commit-graph traversal by retaining graph positions.
+- Add exact-parity cross-repository benchmarks against gix and libgit2.
+
 ## 0.1.1 - 2026-07-27
 
 - Add direct, round-robin in-process benchmarks against gix and libgit2.

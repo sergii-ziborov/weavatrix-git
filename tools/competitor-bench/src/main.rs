@@ -1,5 +1,7 @@
 mod engines;
 mod measure;
+mod set_support;
+mod sets;
 
 use std::env;
 
@@ -8,6 +10,9 @@ use measure::{Stats, measure_three};
 
 fn main() -> Result<()> {
     let args = env::args().skip(1).collect::<Vec<_>>();
+    if args.first().is_some_and(|value| value == "--cross-repo") {
+        return sets::run(&args[1..]);
+    }
     let path = args.first().map_or(".", String::as_str);
     let max = parse(&args, 1, 1_000)?;
     let iterations = parse(&args, 2, 50)?;

@@ -1,4 +1,5 @@
 use std::{
+    error::Error,
     hint::black_box,
     time::{Duration, Instant},
 };
@@ -28,10 +29,10 @@ impl Stats {
 
 pub fn measure_three<T>(
     iterations: usize,
-    mut first: impl FnMut() -> Result<T, Box<dyn std::error::Error>>,
-    mut second: impl FnMut() -> Result<T, Box<dyn std::error::Error>>,
-    mut third: impl FnMut() -> Result<T, Box<dyn std::error::Error>>,
-) -> Result<[Stats; 3], Box<dyn std::error::Error>> {
+    mut first: impl FnMut() -> Result<T, Box<dyn Error + Send + Sync>>,
+    mut second: impl FnMut() -> Result<T, Box<dyn Error + Send + Sync>>,
+    mut third: impl FnMut() -> Result<T, Box<dyn Error + Send + Sync>>,
+) -> Result<[Stats; 3], Box<dyn Error + Send + Sync>> {
     for _ in 0..3 {
         black_box(first()?);
         black_box(second()?);
@@ -62,8 +63,8 @@ pub fn measure_three<T>(
 
 fn sample<T>(
     values: &mut Vec<Duration>,
-    operation: &mut impl FnMut() -> Result<T, Box<dyn std::error::Error>>,
-) -> Result<(), Box<dyn std::error::Error>> {
+    operation: &mut impl FnMut() -> Result<T, Box<dyn Error + Send + Sync>>,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
     let start = Instant::now();
     black_box(operation()?);
     values.push(start.elapsed());

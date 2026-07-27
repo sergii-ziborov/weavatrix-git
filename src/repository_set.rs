@@ -1,8 +1,4 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::Path,
-    thread,
-};
+use std::{collections::BTreeMap, path::Path, thread};
 
 use crate::{
     GitError, HistoryOptions, ObjectId, Repository, Result, TreeChange, diff, error::invalid,
@@ -23,6 +19,7 @@ pub struct RepositorySet {
     names: BTreeMap<String, RepositoryId>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RepositoryHistory {
     pub repository: RepositoryId,
     pub head: ObjectId,
@@ -68,6 +65,50 @@ impl RepositorySet {
         Ok(Self { entries, names })
     }
 
+    pub fn open_parallel<I, S, P>(repositories: I) -> Result<Self>
+    where
+        I: IntoIterator<Item = (S, P)>,
+        S: Into<String>,
+        P: AsRef<Path>,
+    {
+        let mut inputs = Vec::new();
+        let mut names = BTreeMap::new();
+        for (name, path) in repositories {
+            let name = name.into();
+            if name.is_empty() || name.contains(':') {
+                return Err(invalid("repository name is empty or contains ':'"));
+            }
+            let id = RepositoryId(inputs.len());
+            if names.insert(name.clone(), id).is_some() {
+                return Err(invalid(format!("duplicate repository name {name:?}")));
+            }
+            inputs.push((id, name, path.as_ref().to_path_buf()));
+        }
+        let repositories = thread::scope(|scope| {
+            inputs
+                .iter()
+                .map(|(_, _, path)| scope.spawn(move || Repository::open(path)))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|handle| {
+                    handle.join().map_err(|_| {
+                        GitError::Unsupported("repository open worker panicked".to_owned())
+                    })?
+                })
+                .collect::<Result<Vec<_>>>()
+        })?;
+        let entries = inputs
+            .into_iter()
+            .zip(repositories)
+            .map(|((id, name, _), repository)| Entry {
+                id,
+                name,
+                repository,
+            })
+            .collect();
+        Ok(Self { entries, names })
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
@@ -76,6 +117,11 @@ impl RepositorySet {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    #[must_use]
+    pub fn ids(&self) -> impl ExactSizeIterator<Item = RepositoryId> + '_ {
+        self.entries.iter().map(|entry| entry.id)
     }
 
     #[must_use]
@@ -132,24 +178,7 @@ impl RepositorySet {
     }
 
     pub fn shared_commits(&self, options: HistoryOptions) -> Result<Vec<SharedCommit>> {
-        let mut repositories = BTreeMap::<ObjectId, BTreeSet<RepositoryId>>::new();
-        for history in self.histories_parallel(options)? {
-            for id in history.commits {
-                repositories
-                    .entry(id)
-                    .or_default()
-                    .insert(history.repository);
-            }
-        }
-        Ok(repositories
-            .into_iter()
-            .filter_map(|(id, repositories)| {
-                (repositories.len() > 1).then(|| SharedCommit {
-                    id,
-                    repositories: repositories.into_iter().collect(),
-                })
-            })
-            .collect())
+        self.shared_commits_from("HEAD", options)
     }
 
     pub fn diff_commits(
@@ -166,7 +195,7 @@ impl RepositorySet {
         diff::across(old_repository, old.tree, new_repository, new.tree)
     }
 
-    fn get(&self, id: RepositoryId) -> Result<&Repository> {
+    pub(crate) fn get(&self, id: RepositoryId) -> Result<&Repository> {
         self.repository(id)
             .ok_or_else(|| invalid(format!("unknown repository id {}", id.0)))
     }

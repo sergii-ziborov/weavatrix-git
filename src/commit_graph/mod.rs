@@ -3,7 +3,7 @@ mod format;
 
 use std::{fs, path::Path};
 
-use crate::{HashKind, ObjectId, Result, error::invalid};
+use crate::{GitError, HashKind, HistoryOptions, ObjectId, Result, error::invalid};
 use format::Layer;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +77,43 @@ impl CommitGraph {
         Ok(None)
     }
 
+    pub(crate) fn first_parent_ids(
+        &self,
+        start: ObjectId,
+        options: HistoryOptions,
+        traversal_limit: usize,
+    ) -> Result<Option<Vec<ObjectId>>> {
+        let Some(mut position) = self.global_position(start)? else {
+            return Ok(None);
+        };
+        let mut result = Vec::with_capacity(options.max_commits.min(1024));
+        let mut traversed = 0;
+        loop {
+            if result.len() == options.max_commits {
+                break;
+            }
+            if traversed == traversal_limit {
+                return Err(GitError::LimitExceeded {
+                    resource: "history traversal",
+                    limit: traversal_limit,
+                });
+            }
+            traversed += 1;
+            let (layer, local) = self.layer_at_global(position)?;
+            let raw = layer.raw_commit(local)?;
+            if options.since.is_none_or(|time| raw.time >= time)
+                && options.until.is_none_or(|time| raw.time <= time)
+            {
+                result.push(layer.id(local)?);
+            }
+            let Some(parent) = raw.parents.first() else {
+                break;
+            };
+            position = *parent;
+        }
+        Ok(Some(result))
+    }
+
     pub(crate) const fn layer_count(&self) -> usize {
         self.layers.len()
     }
@@ -110,6 +147,23 @@ impl CommitGraph {
     }
 
     fn id_at_global(&self, position: usize) -> Result<ObjectId> {
+        let (layer, local) = self.layer_at_global(position)?;
+        layer.id(local)
+    }
+
+    fn global_position(&self, id: ObjectId) -> Result<Option<usize>> {
+        if id.kind() != self.hash {
+            return Ok(None);
+        }
+        for layer in self.layers.iter().rev() {
+            if let Some(position) = layer.find_position(id)? {
+                return Ok(Some(layer.base_count() + position));
+            }
+        }
+        Ok(None)
+    }
+
+    fn layer_at_global(&self, position: usize) -> Result<(&Layer, usize)> {
         let layer = self
             .layers
             .iter()
@@ -118,6 +172,6 @@ impl CommitGraph {
                     && position < layer.base_count().saturating_add(layer.count())
             })
             .ok_or_else(|| invalid("commit-graph parent is out of chain bounds"))?;
-        layer.id(position - layer.base_count())
+        Ok((layer, position - layer.base_count()))
     }
 }

@@ -204,10 +204,10 @@ fn validate_bases(
 }
 
 fn validate_checksum(data: &[u8], expected: Option<ObjectId>, hash: HashKind) -> Result<()> {
-    if let Some(expected) = expected {
-        if data.len() < hash.bytes() || &data[data.len() - hash.bytes()..] != expected.as_bytes() {
-            return Err(invalid("commit-graph checksum differs from chain name"));
-        }
+    if let Some(expected) = expected
+        && (data.len() < hash.bytes() || &data[data.len() - hash.bytes()..] != expected.as_bytes())
+    {
+        return Err(invalid("commit-graph checksum differs from chain name"));
     }
     Ok(())
 }

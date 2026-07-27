@@ -66,3 +66,9 @@ jobs:
           cargo run --release --locked
           --manifest-path tools/competitor-bench/Cargo.toml --
           "${{ github.workspace }}/target/competitor-ci" 50 5
+      - run: >-
+          cargo run --release --locked
+          --manifest-path tools/competitor-bench/Cargo.toml --
+          --cross-repo 50 5
+          "${{ github.workspace }}/target/competitor-ci"
+          "${{ github.workspace }}/target/competitor-ci"

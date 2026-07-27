@@ -34,7 +34,8 @@ application reuse Git intelligence without importing a larger product.
 | Reachability | pack and MIDX EWAH bitmaps with RIDX ordering |
 | Index | DIRC v2/v3/v4, auto-refreshing shared snapshots |
 | Queries | typed reads, lazy revwalk, history, tracked status, tree diff |
-| Scale-out | bounded parallel batches and cross-repository correlation |
+| Immutable views | canonical commit snapshots with path, mode, and object evidence |
+| Scale-out | parallel open, revision-aware timelines, change sets, correlation |
 | Extension | ordered, thread-safe, read-only custom ODB backends |
 
 All public reads are in-process. Library code contains no subprocess fallback.
@@ -84,13 +85,16 @@ returns deterministic serial or parallel results:
 ```rust
 use weavatrix_git::{HistoryOptions, RepositorySet};
 
-let repositories = RepositorySet::open([
+let repositories = RepositorySet::open_parallel([
     ("service", "/code/service"),
     ("client", "/code/client"),
 ])?;
-let histories = repositories.histories_parallel(HistoryOptions::default())?;
+let histories =
+    repositories.histories_from_parallel("HEAD", HistoryOptions::default())?;
+let snapshots = repositories.snapshots_parallel("HEAD")?;
+let timeline = repositories.timeline("HEAD", HistoryOptions::default())?;
 let shared = repositories.shared_commits(HistoryOptions::default())?;
-# Ok::<_, weavatrix_git::GitError>((histories, shared))
+# Ok::<_, weavatrix_git::GitError>((histories, snapshots, timeline, shared))
 ```
 
 The diagnostic CLI uses the library:
@@ -132,9 +136,10 @@ The suite creates real Git repositories and verifies:
 - pack and MIDX bitmap reachability against `git rev-list --objects`;
 - index v2 and v4, reflog order, revwalk hide/reset, and tracked status;
 - deterministic parallel and cross-repository results;
+- immutable revision snapshots, merged timelines, and batch change sets;
 - hostile format and configured-limit failures.
 
-Current line coverage is 86.03%. CI runs Rust 1.88 on Linux, Windows, and macOS,
+Current line coverage is 85.20%. CI runs Rust 1.88 on Linux, Windows, and macOS,
 Clippy with warnings denied, coverage, audit, docs, and package verification.
 
 ## Performance
@@ -147,21 +152,27 @@ Release measurements on Windows, 2026-07-27:
 | one-entry index read | 0.033 ms | 60.758 ms |
 | clean tracked status | 0.186 ms | 72.735 ms |
 | cached commit lookup | 0.001 ms | 65.267 ms |
-| 1,000-commit history, reused repository | 0.416 ms | 68.145 ms |
+| 1,000-commit history, reused repository | 0.086 ms | 66.961 ms |
 
 Direct in-process comparison on the same packed 2,000-commit fixture:
 
 | Exact-parity operation | Weavatrix p50 | `gix` 0.86 p50 | `git2` 0.21 p50 |
 | --- | ---: | ---: | ---: |
-| 1,000-commit history, warm | 0.395 ms | 0.425 ms | 0.871 ms |
-| 1,000-commit history, reopen | 3.015 ms | 5.285 ms | 13.126 ms |
-| 1,000 cached object reads | 0.080 ms | 0.082 ms | 7.115 ms |
-| history plus 1,000 raw objects | 0.865 ms | 1.195 ms | 1.554 ms |
+| 1,000-commit history, warm | 0.355 ms | 0.884 ms | 1.552 ms |
+| 1,000-commit history, reopen | 2.521 ms | 3.940 ms | 10.483 ms |
+| 1,000 cached object reads | 0.082 ms | 0.068 ms | 5.640 ms |
+| history plus 1,000 raw objects | 0.494 ms | 0.992 ms | 1.375 ms |
 
-On a separate 10,000-path index, warm reads measured 0.567/0.508/0.869 ms
-respectively; reopen measured 4.393/7.361/9.721 ms. The benchmark rotates
+On a separate 10,000-path index, warm reads measured 1.160/1.100/1.489 ms
+respectively; reopen measured 5.225/7.745/11.251 ms. The benchmark rotates
 engine order and proves exact history IDs, raw object bytes, and canonical
 index paths before timing. See [BENCHMARKS.md](BENCHMARKS.md).
+
+On eight independent repositories with 8,000 selected commits, Weavatrix
+measured 5.667 ms serial history, 4.080 ms parallel history, 11.810 ms reopen,
+4.148 ms shared-commit correlation, and 1.736 ms immutable manifests. It won
+all five p50 contracts against `gix` and `libgit2`; exact per-repository
+history order, shared locations, paths, and object IDs were proven first.
 
 ## Position among alternatives
 
@@ -175,6 +186,8 @@ index paths before timing. See [BENCHMARKS.md](BENCHMARKS.md).
 | Split commit-graph and path Bloom reads | yes | yes | yes | commit-graph |
 | Custom read-only ODB | yes | n/a | store abstractions | yes |
 | Lazy revwalk, reflog, index, tracked status | yes | yes | yes | yes |
+| First-class cross-repository evidence queries | yes | application code | application code | application code |
+| Canonical immutable commit manifest | yes | application code | traversal API | tree walk API |
 | Network and mutation | no | yes | yes | yes |
 
 The deliberate remaining exclusions are pack index v1, reftable, incremental

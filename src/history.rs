@@ -168,6 +168,9 @@ fn walk_first_parent_ids(
     start: ObjectId,
     options: HistoryOptions,
 ) -> Result<Vec<ObjectId>> {
+    if let Some(ids) = repository.graph_first_parent_ids(start, options)? {
+        return Ok(ids);
+    }
     let mut current = Some(start);
     let mut result = Vec::with_capacity(options.max_commits.min(1024));
     let mut traversed = 0;

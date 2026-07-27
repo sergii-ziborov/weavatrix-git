@@ -1,0 +1,16 @@
+engine,operation,p50_ms,p95_ms,items
+weavatrix-git,set-history-serial,5.667,9.818,8000
+gix,set-history-serial,10.928,18.119,8000
+libgit2,set-history-serial,16.685,26.907,8000
+weavatrix-git,set-history-parallel,4.080,9.280,8000
+gix,set-history-parallel,4.325,10.981,8000
+libgit2,set-history-parallel,5.561,14.878,8000
+weavatrix-git,set-history-reopen,11.810,44.020,8000
+gix,set-history-reopen,16.174,43.364,8000
+libgit2,set-history-reopen,30.943,67.009,8000
+weavatrix-git,shared-commit-correlation,4.148,8.739,8
+gix,shared-commit-correlation,7.357,12.923,8
+libgit2,shared-commit-correlation,8.767,16.817,8
+weavatrix-git,set-snapshot-manifests,1.736,4.872,8
+gix,set-snapshot-manifests,2.077,5.560,8
+libgit2,set-snapshot-manifests,1.920,6.732,8

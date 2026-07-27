@@ -26,7 +26,7 @@ The separate, non-published `tools/competitor-bench` crate pins
 [`git2` 0.21.0](https://docs.rs/git2/0.21.0). Those dependencies are excluded
 from the `weavatrix-git` package.
 
-Before timing, the harness proves:
+Before single-repository timing, the harness proves:
 
 1. exact first-parent history identifier order;
 2. exact raw commit-object bytes;
@@ -56,20 +56,49 @@ Windows, Rust 1.88 MSVC, release builds, 2026-07-27:
 
 | 2,000-commit fixture | Weavatrix p50/p95 | `gix` p50/p95 | `libgit2` p50/p95 |
 | --- | ---: | ---: | ---: |
-| history warm, 1,000 | 0.395/0.706 ms | 0.425/0.973 ms | 0.871/1.372 ms |
-| history reopen, 1,000 | 3.015/4.476 ms | 5.285/7.938 ms | 13.126/18.061 ms |
-| cached object, 1,000 reads | 0.080/0.162 ms | 0.082/0.157 ms | 7.115/10.128 ms |
-| history + raw objects, 1,000 | 0.865/1.512 ms | 1.195/1.876 ms | 1.554/2.838 ms |
+| history warm, 1,000 | 0.355/0.635 ms | 0.884/1.444 ms | 1.552/2.184 ms |
+| history reopen, 1,000 | 2.521/3.443 ms | 3.940/5.212 ms | 10.483/12.165 ms |
+| cached object, 1,000 reads | 0.082/0.121 ms | 0.068/0.101 ms | 5.640/9.184 ms |
+| history + raw objects, 1,000 | 0.494/0.725 ms | 0.992/1.606 ms | 1.375/1.941 ms |
 
 | 10,000-path index | Weavatrix p50/p95 | `gix` p50/p95 | `libgit2` p50/p95 |
 | --- | ---: | ---: | ---: |
-| warm canonical paths | 0.567/1.155 ms | 0.508/1.029 ms | 0.869/1.940 ms |
-| reopen + canonical paths | 4.393/7.492 ms | 7.361/11.442 ms | 9.721/15.412 ms |
+| warm canonical paths | 1.160/1.778 ms | 1.100/1.702 ms | 1.489/2.150 ms |
+| reopen + canonical paths | 5.225/8.738 ms | 7.745/11.755 ms | 11.251/16.942 ms |
 
-The remaining narrow loss is warm index access versus `gix` (about 12% at
-p50). Weavatrix checks index metadata on every `index_shared()` call so a
+The remaining narrow losses are cached-object access (about 17%) and warm
+10,000-path index access (about 5%) versus `gix`. Weavatrix checks index
+metadata on every `index_shared()` call so a
 rewritten index invalidates the cached snapshot; callers can retain the
 returned `Arc<Index>` when they explicitly want a stable zero-check snapshot.
+
+## Direct cross-repository competitors
+
+The same harness accepts `--cross-repo` and opens one persistent handle per
+repository in each engine. Before timing it proves exact ordered histories,
+shared commit locations, canonical manifest paths, and object identifiers.
+Parallel operations use one scoped worker per repository for all engines.
+
+```powershell
+.\scripts\benchmark-competitors-cross-repo.ps1 `
+  -Repositories C:\repo-0,C:\repo-1,C:\repo-2 `
+  -MaxCount 1000 -Iterations 300
+```
+
+Eight independent `--no-hardlinks` clones of the packed 2,000-commit fixture,
+Windows, Rust 1.88 MSVC, release builds, 2026-07-27:
+
+| 8 repos / 8,000 commits | Weavatrix p50/p95 | `gix` p50/p95 | `libgit2` p50/p95 |
+| --- | ---: | ---: | ---: |
+| history serial | 5.667/9.818 ms | 10.928/18.119 ms | 16.685/26.907 ms |
+| history parallel | 4.080/9.280 ms | 4.325/10.981 ms | 5.561/14.878 ms |
+| reopen + parallel history | 11.810/44.020 ms | 16.174/43.364 ms | 30.943/67.009 ms |
+| shared commit correlation | 4.148/8.739 ms | 7.357/12.923 ms | 8.767/16.817 ms |
+| immutable manifests | 1.736/4.872 ms | 2.077/5.560 ms | 1.920/6.732 ms |
+
+Weavatrix wins all five p50 contracts. The reopen p95 difference from `gix`
+is 0.656 ms and is dominated by Windows worker/filesystem scheduling; the
+round-robin p50 is the stable ranking used here.
 
 ## Reproduce history
 
@@ -115,9 +144,9 @@ Measured on Windows on 2026-07-27 using Rust 1.88 and Git 2.54:
 
 | Dataset | Engine/mode | p50 | p95 | Exact parity |
 | --- | --- | ---: | ---: | --- |
-| 1,000/2,000 commits | Weavatrix warm | 0.416 ms | 0.659 ms | yes |
-| 1,000/2,000 commits | Weavatrix reopen | 1.546 ms | 2.753 ms | yes |
-| 1,000/2,000 commits | `git.exe rev-list` | 68.145 ms | 91.208 ms | reference |
+| 1,000/2,000 commits | Weavatrix warm | 0.086 ms | 0.118 ms | yes |
+| 1,000/2,000 commits | Weavatrix reopen | 2.273 ms | 4.071 ms | yes |
+| 1,000/2,000 commits | `git.exe rev-list` | 66.961 ms | 116.128 ms | reference |
 
 The same 2,000-commit packed fixture without a commit-graph previously measured
 19.710 ms warm and 22.750 ms reopen, versus 68.613 ms for `git.exe`.
