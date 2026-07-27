@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes are documented here.
+
+## 0.1.0 - Unreleased
+
+- Add dependency-free repository and worktree discovery.
+- Add SHA-1 and SHA-256 object identifiers.
+- Add loose and pack-v2 object database readers.
+- Add bounded zlib/DEFLATE and Git delta decoders.
+- Add typed commit, tree, tag, history, and tree-diff APIs.
+- Add a read-only CLI, compatibility tests, and benchmarks.
+- Add commit-graph accelerated metadata and identifier history.
+- Add deterministic serial and parallel cross-repository analysis.
+- Add configurable object and delta caches plus classic MIDX lookup.
+- Add split commit-graph chains and changed-path Bloom filters.
+- Add pack and MIDX reachability bitmap decoding.
+- Add read-only custom object database backends and parallel object batches.
+- Add lazy reusable revwalk, reflog, index v2/v3/v4, and tracked status.
+- License the crate under MIT.

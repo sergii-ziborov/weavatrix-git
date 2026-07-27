@@ -1,0 +1,31 @@
+[package]
+name = "weavatrix-git"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Dependency-free, evidence-carrying Git repository reader"
+license = "MIT"
+authors = ["Sergii Ziborov <sergii.ziborov@gmail.com>"]
+homepage = "https://weavatrix.com"
+repository = "https://github.com/sergii-ziborov/weavatrix-git"
+documentation = "https://docs.rs/weavatrix-git"
+readme = "README.md"
+keywords = ["git", "repository", "history", "static-analysis", "vcs"]
+categories = ["development-tools", "parser-implementations"]
+
+[[bin]]
+name = "weavatrix-git"
+path = "src/bin/weavatrix-git.rs"
+
+[[bench]]
+name = "history"
+harness = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
