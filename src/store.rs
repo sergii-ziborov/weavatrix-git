@@ -2,12 +2,12 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
 use crate::{
-    GitError, HashKind, Object, ObjectId, Result, cache::ByteCache, loose, midx::MultiPackIndex,
-    pack::PackIndex,
+    GitError, HashKind, Object, ObjectId, Repository, Result, cache::ByteCache, loose,
+    midx::MultiPackIndex, pack::PackIndex,
 };
 
 struct MidxRoute {
@@ -19,7 +19,7 @@ pub(crate) struct ObjectStore {
     directories: Vec<PathBuf>,
     packs: Vec<PackIndex>,
     midx: Vec<MidxRoute>,
-    object_cache: Mutex<ByteCache<ObjectId, Object>>,
+    object_cache: Mutex<ByteCache<ObjectId, Arc<Object>>>,
 }
 
 impl ObjectStore {
@@ -71,12 +71,12 @@ impl ObjectStore {
         })
     }
 
-    pub(crate) fn read(
+    pub(crate) fn read_shared(
         &self,
         id: ObjectId,
         max_object_bytes: usize,
         max_delta_depth: usize,
-    ) -> Result<Object> {
+    ) -> Result<Arc<Object>> {
         if let Some(object) = self
             .object_cache
             .lock()
@@ -87,10 +87,11 @@ impl ObjectStore {
         }
         let object = self.read_inner(id, max_object_bytes, max_delta_depth, 0)?;
         let bytes = object.data.len();
+        let object = Arc::new(object);
         self.object_cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id, object.clone(), bytes);
+            .insert(id, Arc::clone(&object), bytes);
         Ok(object)
     }
 
@@ -182,6 +183,26 @@ impl ObjectStore {
             }
         }
         Err(GitError::NotFound(id.to_string()))
+    }
+}
+
+impl Repository {
+    pub fn object_shared(&self, id: ObjectId) -> Result<Arc<Object>> {
+        if id.kind() != self.hash_kind() {
+            return Err(crate::error::invalid(
+                "object id hash kind differs from repository",
+            ));
+        }
+        if let Some(object) =
+            crate::backend::read(&self.backends, id, self.limits.max_object_bytes)?
+        {
+            return Ok(Arc::new(object));
+        }
+        self.store.read_shared(
+            id,
+            self.limits.max_object_bytes,
+            self.limits.max_delta_depth,
+        )
     }
 }
 

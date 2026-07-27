@@ -28,11 +28,11 @@ application reuse Git intelligence without importing a larger product.
 | Objects | commit, tree, blob, annotated tag |
 | Loose storage | bounded zlib/DEFLATE decoded by this crate |
 | Packed storage | PACK v2/v3, index v2, OFS_DELTA, REF_DELTA |
-| Object lookup | alternates, classic MIDX, configurable object/delta caches |
+| Object lookup | alternates, classic MIDX, caches, shared zero-copy snapshots |
 | Commit acceleration | monolithic and split commit-graph chains |
 | Path acceleration | changed-path Bloom filters v1/v2 |
 | Reachability | pack and MIDX EWAH bitmaps with RIDX ordering |
-| Index | DIRC v2, v3, and prefix-compressed v4 |
+| Index | DIRC v2/v3/v4, auto-refreshing shared snapshots |
 | Queries | typed reads, lazy revwalk, history, tracked status, tree diff |
 | Scale-out | bounded parallel batches and cross-repository correlation |
 | Extension | ordered, thread-safe, read-only custom ODB backends |
@@ -134,7 +134,7 @@ The suite creates real Git repositories and verifies:
 - deterministic parallel and cross-repository results;
 - hostile format and configured-limit failures.
 
-Current line coverage is 85.70%. CI runs Rust 1.88 on Linux, Windows, and macOS,
+Current line coverage is 86.03%. CI runs Rust 1.88 on Linux, Windows, and macOS,
 Clippy with warnings denied, coverage, audit, docs, and package verification.
 
 ## Performance
@@ -149,9 +149,19 @@ Release measurements on Windows, 2026-07-27:
 | cached commit lookup | 0.001 ms | 65.267 ms |
 | 1,000-commit history, reused repository | 0.416 ms | 68.145 ms |
 
-These rows compare an in-process direct reader with a new CLI process. They are
-not claims against in-process `gix` or `libgit2`. Every harness checks output
-parity before recording time. See [BENCHMARKS.md](BENCHMARKS.md).
+Direct in-process comparison on the same packed 2,000-commit fixture:
+
+| Exact-parity operation | Weavatrix p50 | `gix` 0.86 p50 | `git2` 0.21 p50 |
+| --- | ---: | ---: | ---: |
+| 1,000-commit history, warm | 0.395 ms | 0.425 ms | 0.871 ms |
+| 1,000-commit history, reopen | 3.015 ms | 5.285 ms | 13.126 ms |
+| 1,000 cached object reads | 0.080 ms | 0.082 ms | 7.115 ms |
+| history plus 1,000 raw objects | 0.865 ms | 1.195 ms | 1.554 ms |
+
+On a separate 10,000-path index, warm reads measured 0.567/0.508/0.869 ms
+respectively; reopen measured 4.393/7.361/9.721 ms. The benchmark rotates
+engine order and proves exact history IDs, raw object bytes, and canonical
+index paths before timing. See [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Position among alternatives
 

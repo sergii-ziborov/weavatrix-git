@@ -30,7 +30,7 @@ impl Repository {
         let work_dir = self
             .work_dir()
             .ok_or_else(|| GitError::Unsupported("status in a bare repository".to_owned()))?;
-        let index = self.index()?;
+        let index = self.index_shared()?;
         let mut head = self.head_entries()?;
         let mut result = Vec::new();
         for entry in index.entries() {

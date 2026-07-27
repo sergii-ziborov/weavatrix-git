@@ -2,7 +2,14 @@
 
 All notable changes are documented here.
 
-## 0.1.0 - Unreleased
+## 0.1.1 - 2026-07-27
+
+- Add direct, round-robin in-process benchmarks against gix and libgit2.
+- Add auto-refreshing shared index snapshots and shared object reads.
+- Optimize bounded first-parent identifier traversal.
+- Verify 2,000-commit history and 10,000-path index fixtures by exact parity.
+
+## 0.1.0 - 2026-07-27
 
 - Add dependency-free repository and worktree discovery.
 - Add SHA-1 and SHA-256 object identifiers.

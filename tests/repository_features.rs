@@ -10,7 +10,8 @@ use std::{
 };
 
 use weavatrix_git::{
-    Limits, MemoryObjectBackend, Object, ObjectId, ObjectKind, Repository, StatusKind,
+    GitError, HistoryOptions, Limits, MemoryObjectBackend, Object, ObjectId, ObjectKind,
+    Repository, StatusKind,
 };
 
 struct Fixture {
@@ -91,15 +92,81 @@ fn lazy_revwalk_hides_ancestors_and_resets() {
 }
 
 #[test]
+fn first_parent_history_is_ordered_and_bounded() {
+    let fixture = Fixture::new();
+    let repository = Repository::open(&fixture.path).unwrap();
+    let options = HistoryOptions {
+        max_commits: 3,
+        first_parent: true,
+        ..HistoryOptions::default()
+    };
+    let mut expected = fixture.commits.clone();
+    expected.reverse();
+    assert_eq!(
+        repository.history_ids(fixture.commits[2], options).unwrap(),
+        expected
+    );
+    let one = HistoryOptions {
+        max_commits: 1,
+        first_parent: true,
+        ..HistoryOptions::default()
+    };
+    assert_eq!(
+        repository.history_ids(fixture.commits[2], one).unwrap(),
+        [fixture.commits[2]]
+    );
+    assert_eq!(
+        repository.history(fixture.commits[2], one).unwrap()[0].id,
+        fixture.commits[2]
+    );
+    let general = HistoryOptions {
+        max_commits: 1,
+        ..HistoryOptions::default()
+    };
+    assert_eq!(
+        repository.history_ids(fixture.commits[2], general).unwrap(),
+        [fixture.commits[2]]
+    );
+
+    let limits = Limits {
+        max_history_commits: 2,
+        ..Limits::default()
+    };
+    let repository = Repository::open_with_limits(&fixture.path, limits).unwrap();
+    let error = repository
+        .history_ids(
+            fixture.commits[2],
+            HistoryOptions {
+                max_commits: 2,
+                first_parent: true,
+                since: Some(i64::MAX),
+                until: None,
+            },
+        )
+        .unwrap_err();
+    assert!(matches!(error, GitError::LimitExceeded { .. }));
+}
+
+#[test]
 fn reads_reflog_and_index_v2_and_v4() {
     let fixture = Fixture::new();
     let repository = Repository::open(&fixture.path).unwrap();
     assert!(repository.status().unwrap().is_empty());
+    let object = repository.object_shared(fixture.commits[2]).unwrap();
+    assert!(Arc::ptr_eq(
+        &object,
+        &repository.object_shared(fixture.commits[2]).unwrap()
+    ));
+    let foreign = "00".repeat(32).parse::<ObjectId>().unwrap();
+    assert!(repository.object_shared(foreign).is_err());
+    assert!(!repository.contains(foreign));
     let reflog = repository.reflog("HEAD").unwrap();
     assert_eq!(reflog[0].new_id, fixture.commits[2]);
     assert!(reflog[0].message_lossy().contains("revision 2"));
 
-    let index = repository.index().unwrap();
+    let index = repository.index_shared().unwrap();
+    assert_eq!(repository.index().unwrap(), *index);
+    assert!(Arc::ptr_eq(&index, &repository.index_shared().unwrap()));
     assert_eq!(index.version(), 2);
     assert_eq!(
         index
@@ -110,9 +177,10 @@ fn reads_reflog_and_index_v2_and_v4() {
         [b"a.txt".as_slice(), b"b.txt".as_slice()]
     );
     git(&fixture.path, &["update-index", "--index-version", "4"]);
-    let repository = Repository::open(&fixture.path).unwrap();
-    assert_eq!(repository.index().unwrap().version(), 4);
-    assert_eq!(repository.index().unwrap().entries().len(), 2);
+    let refreshed = repository.index_shared().unwrap();
+    assert_eq!(refreshed.version(), 4);
+    assert_eq!(refreshed.entries().len(), 2);
+    assert!(!Arc::ptr_eq(&index, &refreshed));
 }
 
 #[test]

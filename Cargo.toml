@@ -1,6 +1,6 @@
 [package]
 name = "weavatrix-git"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.88"
 description = "Dependency-free, evidence-carrying Git repository reader"
@@ -12,6 +12,7 @@ documentation = "https://docs.rs/weavatrix-git"
 readme = "README.md"
 keywords = ["git", "repository", "history", "static-analysis", "vcs"]
 categories = ["development-tools", "parser-implementations"]
+exclude = ["tools/competitor-bench/**"]
 
 [[bin]]
 name = "weavatrix-git"

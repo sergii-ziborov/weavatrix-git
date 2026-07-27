@@ -131,6 +131,9 @@ pub(crate) fn walk_ids(
     options: HistoryOptions,
 ) -> Result<Vec<ObjectId>> {
     validate_limit(repository, options)?;
+    if options.first_parent {
+        return walk_first_parent_ids(repository, start, options);
+    }
     let first = load_id(repository, start, 0)?;
     let mut pending = BinaryHeap::from([first]);
     let mut scheduled = HashSet::from([start]);
@@ -155,6 +158,40 @@ pub(crate) fn walk_ids(
             && options.until.is_none_or(|time| item.time <= time)
         {
             result.push(item.id);
+        }
+    }
+    Ok(result)
+}
+
+fn walk_first_parent_ids(
+    repository: &Repository,
+    start: ObjectId,
+    options: HistoryOptions,
+) -> Result<Vec<ObjectId>> {
+    let mut current = Some(start);
+    let mut result = Vec::with_capacity(options.max_commits.min(1024));
+    let mut traversed = 0;
+    while let Some(id) = current {
+        if result.len() == options.max_commits {
+            break;
+        }
+        if traversed == repository.limits().max_history_commits {
+            return Err(GitError::LimitExceeded {
+                resource: "history traversal",
+                limit: repository.limits().max_history_commits,
+            });
+        }
+        traversed += 1;
+        let commit = repository.commit_metadata(id)?;
+        current = commit.parents.first().copied();
+        if options
+            .since
+            .is_none_or(|time| commit.committer_time >= time)
+            && options
+                .until
+                .is_none_or(|time| commit.committer_time <= time)
+        {
+            result.push(commit.id);
         }
     }
     Ok(result)

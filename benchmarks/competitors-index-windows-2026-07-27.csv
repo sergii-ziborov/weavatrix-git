@@ -1,0 +1,7 @@
+engine,operation,p50_ms,p95_ms,items
+weavatrix-git,index-read,0.567,1.155,10000
+gix,index-read,0.508,1.029,10000
+libgit2,index-read,0.869,1.940,10000
+weavatrix-git,index-reopen,4.393,7.492,10000
+gix,index-reopen,7.361,11.442,10000
+libgit2,index-reopen,9.721,15.412,10000

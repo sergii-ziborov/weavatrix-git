@@ -1,6 +1,6 @@
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 use crate::{
@@ -9,7 +9,7 @@ use crate::{
     commit_graph::CommitGraph,
     diff,
     error::invalid,
-    history, layout,
+    history, index, layout,
     refs::{self, RefTarget},
     store::ObjectStore,
 };
@@ -58,8 +58,8 @@ pub struct Repository {
     pub(crate) graph: Option<CommitGraph>,
     pub(crate) store: ObjectStore,
     pub(crate) backends: Vec<Arc<dyn crate::ObjectBackend>>,
+    pub(crate) index_cache: Mutex<Option<index::CachedIndex>>,
 }
-
 impl Repository {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::open_with_limits(path, Limits::default())
@@ -93,6 +93,7 @@ impl Repository {
             graph,
             store,
             backends,
+            index_cache: Mutex::new(None),
         })
     }
 
@@ -175,19 +176,7 @@ impl Repository {
     }
 
     pub fn object(&self, id: ObjectId) -> Result<Object> {
-        if id.kind() != self.hash {
-            return Err(invalid("object id hash kind differs from repository"));
-        }
-        if let Some(object) =
-            crate::backend::read(&self.backends, id, self.limits.max_object_bytes)?
-        {
-            return Ok(object);
-        }
-        self.store.read(
-            id,
-            self.limits.max_object_bytes,
-            self.limits.max_delta_depth,
-        )
+        Ok((*self.object_shared(id)?).clone())
     }
 
     #[must_use]
@@ -250,7 +239,6 @@ impl Repository {
     pub fn history(&self, start: ObjectId, options: HistoryOptions) -> Result<Vec<HistoryRecord>> {
         history::walk(self, start, options)
     }
-
     pub fn history_ids(&self, start: ObjectId, options: HistoryOptions) -> Result<Vec<ObjectId>> {
         history::walk_ids(self, start, options)
     }

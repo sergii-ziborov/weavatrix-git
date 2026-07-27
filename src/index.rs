@@ -1,4 +1,8 @@
-use std::fs;
+use std::{
+    fs,
+    sync::{Arc, MutexGuard},
+    time::SystemTime,
+};
 
 use crate::{GitError, ObjectId, Repository, Result, error::invalid};
 
@@ -20,6 +24,12 @@ pub struct IndexEntry {
 pub struct Index {
     version: u32,
     entries: Vec<IndexEntry>,
+}
+
+pub(crate) struct CachedIndex {
+    len: u64,
+    modified: Option<SystemTime>,
+    index: Arc<Index>,
 }
 
 impl Index {
@@ -81,9 +91,39 @@ impl Index {
 
 impl Repository {
     pub fn index(&self) -> Result<Index> {
-        let data = fs::read(self.git_dir().join("index"))?;
-        Index::parse(&data, self)
+        Ok((*self.index_shared()?).clone())
     }
+
+    pub fn index_shared(&self) -> Result<Arc<Index>> {
+        let path = self.git_dir().join("index");
+        let metadata = fs::metadata(&path)?;
+        let modified = metadata.modified().ok();
+        let mut cache = self
+            .index_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(index) = cached(&cache, metadata.len(), modified) {
+            return Ok(index);
+        }
+        let index = Arc::new(Index::parse(&fs::read(path)?, self)?);
+        *cache = Some(CachedIndex {
+            len: metadata.len(),
+            modified,
+            index: Arc::clone(&index),
+        });
+        Ok(index)
+    }
+}
+
+fn cached(
+    cache: &MutexGuard<'_, Option<CachedIndex>>,
+    len: u64,
+    modified: Option<SystemTime>,
+) -> Option<Arc<Index>> {
+    cache
+        .as_ref()
+        .filter(|cached| cached.len == len && cached.modified == modified)
+        .map(|cached| Arc::clone(&cached.index))
 }
 
 fn parse_entry(
