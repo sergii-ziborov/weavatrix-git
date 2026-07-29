@@ -19,13 +19,13 @@ fn server() -> std::process::Child {
 #[test]
 fn subprocess_serves_a_fragmented_read_only_session() {
     let mut child = server();
-    let old = Command::new("git")
-        .args(["rev-parse", "HEAD^"])
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
-        .expect("resolve parent commit");
-    assert!(old.status.success());
-    let old = String::from_utf8(old.stdout)
+        .expect("resolve current commit");
+    assert!(head.status.success());
+    let head = String::from_utf8(head.stdout)
         .expect("UTF-8 object ID")
         .trim()
         .to_owned();
@@ -54,7 +54,7 @@ fn subprocess_serves_a_fragmented_read_only_session() {
     writeln!(
         input,
         "{{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":\
-         {{\"name\":\"git_diff\",\"arguments\":{{\"old\":\"{old}\",\"limit\":2}}}}}}"
+         {{\"name\":\"git_diff\",\"arguments\":{{\"old\":\"{head}\",\"limit\":2}}}}}}"
     )
     .expect("format diff request");
     input.push_str(
