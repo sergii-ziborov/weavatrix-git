@@ -2,6 +2,18 @@
 
 All notable changes are documented here.
 
+## 0.3.0 - 2026-07-29
+
+- Add a bounded, read-only `weavatrix-git-mcp` server behind the optional
+  `mcp` feature.
+- Expose HEAD, history, tree diff, tracked status, and immutable snapshots as
+  paginated structured MCP tools.
+- Use `mcport` runtime budgets, controlled concurrency, queues, deadlines,
+  cooperative cancellation checks, panic isolation, and progress reporting.
+- Add fragmented-pipe and oversized-frame subprocess conformance tests.
+- Add a native npm distribution for Windows, Linux, and macOS on x64 and ARM64.
+- Keep the default Rust library and existing benchmark path dependency-free.
+
 ## 0.2.0 - 2026-07-27
 
 - Add bounded immutable commit snapshots with canonical path, mode, and object evidence.

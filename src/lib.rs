@@ -15,6 +15,8 @@ mod index;
 mod inflate;
 mod layout;
 mod loose;
+#[cfg(feature = "mcp")]
+pub mod mcp;
 mod midx;
 mod object;
 mod oid;

@@ -2,15 +2,87 @@
 
 [![CI](https://github.com/sergii-ziborov/weavatrix-git/actions/workflows/ci.yml/badge.svg)](https://github.com/sergii-ziborov/weavatrix-git/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/weavatrix-git.svg)](https://crates.io/crates/weavatrix-git)
+[![npm](https://img.shields.io/npm/v/weavatrix-git.svg)](https://www.npmjs.com/package/weavatrix-git)
 [![docs.rs](https://docs.rs/weavatrix-git/badge.svg)](https://docs.rs/weavatrix-git)
 
-`weavatrix-git` is a dependency-free, read-only Git storage engine written in
-safe Rust. Repository-analysis tools get direct, typed evidence without
-launching `git`, loading a C library, executing hooks, evaluating filters, or
-contacting a remote.
+`weavatrix-git` gives AI coding agents fast, bounded, read-only Git evidence.
+Install it from npm as a native MCP server or embed its dependency-free Rust
+core. Both paths parse repository storage directly: no `git` subprocess, C
+library, hooks, filters, network access, checkout, or mutation.
 
-The crate is not a second Git client. Its contract is deterministic local
-intelligence: objects, refs, history, reachability, index state, and changes.
+On the checked-in exact-parity benchmark, 1,000 warm history entries took
+**0.355 ms** with Weavatrix, **0.884 ms** with `gix`, and **1.552 ms** with
+`libgit2`. Across eight repositories, Weavatrix won all five measured p50
+contracts. These are engine measurements from release builds; the MCP
+transport is deliberately not hidden inside the claim.
+
+## Run the MCP server
+
+No Rust toolchain is required:
+
+```bash
+npx -y weavatrix-git@0.3.0 --repository /absolute/path/to/repository
+```
+
+Generic stdio client configuration:
+
+```json
+{
+  "mcpServers": {
+    "weavatrix-git": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "weavatrix-git@0.3.0",
+        "--repository",
+        "/absolute/path/to/repository"
+      ]
+    }
+  }
+}
+```
+
+The npm package contains verified native binaries for Windows x64, Linux x64
+and ARM64, and macOS x64 and ARM64. Node only selects and launches the matching
+binary; repository parsing and MCP handling stay in safe Rust.
+
+### Tools for agents
+
+| MCP tool | Evidence returned |
+| --- | --- |
+| `git_head` | repository identity, hash kind, symbolic HEAD, exact target ID, pack count |
+| `git_history` | paginated commit IDs, trees, parents, signatures, timestamps, summaries |
+| `git_diff` | paginated added/deleted/modified/type-changed paths with old/new object IDs |
+| `git_status` | tracked index and worktree state; untracked files are intentionally excluded |
+| `git_snapshot` | canonical immutable path, mode, kind, and object-ID manifest for a revision |
+
+Every list tool returns `nextCursor`, exact object IDs, and a `truncated` flag.
+Non-UTF-8 paths retain their exact bytes in `pathHex`; display text is never
+silently presented as exact evidence.
+
+### Runtime limits
+
+The MCP binary uses [`mcport`](https://crates.io/crates/mcport)'s controlled,
+Tokio-free runtime:
+
+- 256 KiB maximum request and 1 MiB maximum response;
+- four in-flight handlers and bounded request/output queues;
+- 30-second handler deadline with cooperative cancellation checks;
+- panic isolation and atomic response-overflow errors;
+- bounded Git object, history, tree, bitmap, reflog, and index reads;
+- optional progress notifications and configurable response batching.
+
+Defaults are suitable for interactive stdio. `--help` exposes overrides for
+byte budgets, concurrency, queues, deadline, and batch size. The server writes
+only newline-delimited UTF-8 JSON-RPC to stdout; diagnostics go to stderr.
+
+Native Cargo installation is also available:
+
+```bash
+cargo install weavatrix-git --version 0.3.0 --features mcp \
+  --bin weavatrix-git-mcp
+weavatrix-git-mcp --repository /absolute/path/to/repository
+```
 
 ## Why a separate crate?
 
@@ -41,7 +113,7 @@ application reuse Git intelligence without importing a larger product.
 All public reads are in-process. Library code contains no subprocess fallback.
 Unsupported data returns a typed error rather than an approximate answer.
 
-## Usage
+## Rust library
 
 ```rust
 use weavatrix_git::{PathBloom, Repository};
@@ -122,7 +194,8 @@ Repository
 
 `Limits` bounds object bytes, cache bytes, delta/ref/tree depth, tree and index
 entries, reflog/history length, parent count, and bitmap expansion. The crate
-forbids unsafe Rust.
+forbids unsafe Rust. The default library feature set remains dependency-free;
+only the separate `mcp` feature adds `mcport`.
 
 ## Correctness
 
@@ -139,12 +212,13 @@ The suite creates real Git repositories and verifies:
 - immutable revision snapshots, merged timelines, and batch change sets;
 - hostile format and configured-limit failures.
 
-Current line coverage is 85.20%. CI runs Rust 1.88 on Linux, Windows, and macOS,
+Current core line coverage is 85.27%. CI runs Rust 1.88 on Linux, Windows, and macOS,
 Clippy with warnings denied, coverage, audit, docs, and package verification.
 
 ## Performance
 
-Release measurements on Windows, 2026-07-27:
+Release measurements on Windows, 2026-07-27. Every row materializes the result
+and proves exact identifier, path, object-byte, or status parity before timing:
 
 | Exact-parity operation | `weavatrix-git` p50 | `git.exe` p50 |
 | --- | ---: | ---: |

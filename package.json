@@ -1,0 +1,49 @@
+{
+  "name": "weavatrix-git",
+  "version": "0.3.0",
+  "description": "Blazingly fast, bounded, read-only Git MCP server for AI coding agents.",
+  "mcpName": "io.github.sergii-ziborov/weavatrix-git",
+  "bin": {
+    "weavatrix-git-mcp": "npm/bin.js"
+  },
+  "files": [
+    "npm/bin.js",
+    "vendor",
+    "server.json",
+    "README.md",
+    "BENCHMARKS.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test npm/*.test.js",
+    "verify:package": "node scripts/verify-package.js",
+    "prepack": "node npm/prepare.js"
+  },
+  "license": "MIT",
+  "author": "Sergii Ziborov <sergii.ziborov@gmail.com>",
+  "homepage": "https://weavatrix.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergii-ziborov/weavatrix-git.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sergii-ziborov/weavatrix-git/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "git",
+    "git-history",
+    "code-review",
+    "coding-agents",
+    "ai-agents",
+    "read-only",
+    "rust"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

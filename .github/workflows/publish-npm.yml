@@ -1,0 +1,116 @@
+name: Publish npm
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WEAVATRIX_GIT_BUILD_SHA: ${{ github.sha }}
+
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: weavatrix-git-linux-x64
+          - os: ubuntu-24.04-arm
+            artifact: weavatrix-git-linux-arm64
+          - os: macos-15
+            artifact: weavatrix-git-macos-arm64
+          - os: macos-15-intel
+            artifact: weavatrix-git-macos-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.88"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release --features mcp --bin weavatrix-git-mcp
+      - name: Verify native binary provenance
+        shell: bash
+        run: |
+          test "$(target/release/weavatrix-git-mcp --build-info | sed -n 's/.*"git_sha":"\([^"]*\)".*/\1/p')" = "${GITHUB_SHA}"
+          target/release/weavatrix-git-mcp --build-info > target/release/weavatrix-git-mcp.build-info.json
+          shasum -a 256 target/release/weavatrix-git-mcp > target/release/weavatrix-git-mcp.sha256
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            target/release/weavatrix-git-mcp
+            target/release/weavatrix-git-mcp.build-info.json
+            target/release/weavatrix-git-mcp.sha256
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.88"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release --features mcp --bin weavatrix-git-mcp
+      - name: Verify native binary provenance
+        shell: pwsh
+        run: |
+          $info = target/release/weavatrix-git-mcp.exe --build-info | ConvertFrom-Json
+          if ($info.git_sha -ne '${{ github.sha }}') { throw 'binary commit does not match workflow commit' }
+          $info | ConvertTo-Json -Compress | Set-Content target/release/weavatrix-git-mcp.exe.build-info.json
+          (Get-FileHash target/release/weavatrix-git-mcp.exe -Algorithm SHA256).Hash.ToLower() + '  weavatrix-git-mcp.exe' | Set-Content target/release/weavatrix-git-mcp.exe.sha256
+      - uses: actions/upload-artifact@v6
+        with:
+          name: weavatrix-git-windows-x64
+          path: |
+            target/release/weavatrix-git-mcp.exe
+            target/release/weavatrix-git-mcp.exe.build-info.json
+            target/release/weavatrix-git-mcp.exe.sha256
+
+  publish:
+    needs: [portable, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v7
+        with:
+          name: weavatrix-git-linux-x64
+          path: ${{ runner.temp }}/linux-x64
+      - uses: actions/download-artifact@v7
+        with:
+          name: weavatrix-git-linux-arm64
+          path: ${{ runner.temp }}/linux-arm64
+      - uses: actions/download-artifact@v7
+        with:
+          name: weavatrix-git-macos-x64
+          path: ${{ runner.temp }}/darwin-x64
+      - uses: actions/download-artifact@v7
+        with:
+          name: weavatrix-git-macos-arm64
+          path: ${{ runner.temp }}/darwin-arm64
+      - uses: actions/download-artifact@v7
+        with:
+          name: weavatrix-git-windows-x64
+          path: ${{ runner.temp }}/win32-x64
+      - run: npm test
+      - name: Publish verified native package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          WEAVATRIX_GIT_MCP_BINARY_WIN32_X64: ${{ runner.temp }}/win32-x64/weavatrix-git-mcp.exe
+          WEAVATRIX_GIT_MCP_BINARY_LINUX_X64: ${{ runner.temp }}/linux-x64/weavatrix-git-mcp
+          WEAVATRIX_GIT_MCP_BINARY_LINUX_ARM64: ${{ runner.temp }}/linux-arm64/weavatrix-git-mcp
+          WEAVATRIX_GIT_MCP_BINARY_DARWIN_X64: ${{ runner.temp }}/darwin-x64/weavatrix-git-mcp
+          WEAVATRIX_GIT_MCP_BINARY_DARWIN_ARM64: ${{ runner.temp }}/darwin-arm64/weavatrix-git-mcp
+        run: |
+          npm pack --dry-run
+          npm run verify:package
+          npm publish --access public --provenance

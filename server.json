@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.sergii-ziborov/weavatrix-git",
+  "title": "Weavatrix Git",
+  "description": "Fast, bounded, read-only Git evidence for local AI coding agents.",
+  "repository": {
+    "url": "https://github.com/sergii-ziborov/weavatrix-git",
+    "source": "github"
+  },
+  "version": "0.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "weavatrix-git",
+      "version": "0.3.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 [package]
 name = "weavatrix-git"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Dependency-free, evidence-carrying Git repository reader"
+description = "Fast, bounded, evidence-carrying Git reader with an optional read-only MCP server"
 license = "MIT"
 authors = ["Sergii Ziborov <sergii.ziborov@gmail.com>"]
 homepage = "https://weavatrix.com"
@@ -12,11 +12,31 @@ documentation = "https://docs.rs/weavatrix-git"
 readme = "README.md"
 keywords = ["git", "repository", "history", "static-analysis", "vcs"]
 categories = ["development-tools", "parser-implementations"]
-exclude = ["tools/competitor-bench/**"]
+exclude = [
+    "npm/**",
+    "package.json",
+    "server.json",
+    "tools/competitor-bench/**",
+    "vendor/**",
+]
+
+[dependencies]
+mcport = { version = "0.3.0", optional = true }
+
+[features]
+default = []
+mcp = ["dep:mcport"]
 
 [[bin]]
 name = "weavatrix-git"
 path = "src/bin/weavatrix-git.rs"
+
+[[bin]]
+name = "weavatrix-git-mcp"
+path = "src/bin/weavatrix-git-mcp.rs"
+required-features = ["mcp"]
+test = false
+bench = false
 
 [[bench]]
 name = "history"
