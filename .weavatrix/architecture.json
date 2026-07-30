@@ -1,0 +1,102 @@
+{
+  "architectureContractV": 1,
+  "name": "Weavatrix Git modular evidence architecture",
+  "style": "layered-library-with-adapters",
+  "enforcement": "strict",
+  "components": [
+    {
+      "id": "model",
+      "name": "Typed Git evidence and validation",
+      "paths": ["src/error.rs", "src/object.rs", "src/oid.rs"]
+    },
+    {
+      "id": "storage",
+      "name": "Bounded Git storage readers and acceleration",
+      "paths": [
+        "src/acceleration.rs",
+        "src/backend.rs",
+        "src/bitmap.rs",
+        "src/cache.rs",
+        "src/commit_graph",
+        "src/index.rs",
+        "src/inflate",
+        "src/layout.rs",
+        "src/loose.rs",
+        "src/midx.rs",
+        "src/pack",
+        "src/store.rs"
+      ]
+    },
+    {
+      "id": "repository",
+      "name": "Single-repository evidence queries",
+      "paths": [
+        "src/diff.rs",
+        "src/history.rs",
+        "src/reflog.rs",
+        "src/refs.rs",
+        "src/repository",
+        "src/revwalk.rs",
+        "src/snapshot.rs",
+        "src/status.rs",
+        "src/tree.rs"
+      ]
+    },
+    {
+      "id": "workspace",
+      "name": "Cross-repository orchestration and correlation",
+      "paths": [
+        "src/parallel.rs",
+        "src/repository_set.rs",
+        "src/repository_set_query.rs"
+      ]
+    },
+    {
+      "id": "mcp-adapter",
+      "name": "Optional bounded read-only MCP adapter",
+      "paths": ["src/mcp"]
+    },
+    {
+      "id": "facade",
+      "name": "Public Rust facade and command entry points",
+      "paths": ["src/lib.rs", "src/bin"]
+    },
+    {
+      "id": "verification",
+      "name": "Tests, examples, and benchmarks",
+      "paths": ["tests", "examples", "benches"]
+    }
+  ],
+  "dependencyRules": [
+    {
+      "id": "library-does-not-depend-on-mcp",
+      "action": "forbid",
+      "from": ["model", "storage", "repository", "workspace"],
+      "to": ["mcp-adapter"],
+      "kinds": ["imports", "re_exports", "depends_on"]
+    },
+    {
+      "id": "runtime-does-not-depend-on-verification",
+      "action": "forbid",
+      "from": ["model", "storage", "repository", "workspace", "mcp-adapter", "facade"],
+      "to": ["verification"],
+      "kinds": ["imports", "re_exports", "depends_on"]
+    }
+  ],
+  "budgets": {
+    "runtimeCycles": 0,
+    "maxFileLoc": 300,
+    "maxFunctionLoc": 100
+  },
+  "technologies": {
+    "required": ["rust"],
+    "forbidden": ["unsafe-rust"]
+  },
+  "exceptions": [],
+  "ratchet": {
+    "baseline": {
+      "fingerprints": [],
+      "metrics": {}
+    }
+  }
+}

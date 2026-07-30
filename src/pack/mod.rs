@@ -64,25 +64,7 @@ impl PackIndex {
         validate_pack(pack, self.object_count())?;
         let mut cursor = usize::try_from(offset).map_err(|_| invalid("pack offset overflow"))?;
         let (kind, declared) = entry_header(pack, &mut cursor)?;
-        let base = match kind {
-            6 => Some(Base::Offset(ofs_base(pack, &mut cursor, offset)?)),
-            7 => {
-                let hash_len = self
-                    .id_at_offset(offset)
-                    .ok_or_else(|| invalid("pack index has no object for offset"))?
-                    .kind()
-                    .bytes();
-                let end = cursor
-                    .checked_add(hash_len)
-                    .ok_or_else(|| invalid("pack base id overflow"))?;
-                let bytes = pack
-                    .get(cursor..end)
-                    .ok_or_else(|| invalid("truncated REF_DELTA base id"))?;
-                cursor = end;
-                Some(Base::Id(ObjectId::from_bytes(bytes)?))
-            }
-            _ => None,
-        };
+        let base = self.delta_base(kind, pack, &mut cursor, offset)?;
         let inflate_limit = max_object_bytes.max(declared);
         let (payload, _) = inflate::zlib(
             pack.get(cursor..)
@@ -144,6 +126,34 @@ impl PackIndex {
             },
         );
         Ok((object_kind, payload))
+    }
+
+    fn delta_base(
+        &self,
+        kind: u8,
+        pack: &[u8],
+        cursor: &mut usize,
+        offset: u64,
+    ) -> Result<Option<Base>> {
+        if kind == 6 {
+            return Ok(Some(Base::Offset(ofs_base(pack, cursor, offset)?)));
+        }
+        if kind != 7 {
+            return Ok(None);
+        }
+        let hash_len = self
+            .id_at_offset(offset)
+            .ok_or_else(|| invalid("pack index has no object for offset"))?
+            .kind()
+            .bytes();
+        let end = cursor
+            .checked_add(hash_len)
+            .ok_or_else(|| invalid("pack base id overflow"))?;
+        let bytes = pack
+            .get(*cursor..end)
+            .ok_or_else(|| invalid("truncated REF_DELTA base id"))?;
+        *cursor = end;
+        Ok(Some(Base::Id(ObjectId::from_bytes(bytes)?)))
     }
 }
 

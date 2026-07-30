@@ -1,4 +1,5 @@
 /target
 /tools/competitor-bench/target
 /vendor
-/.weavatrix
+/.weavatrix/*
+!/.weavatrix/architecture.json

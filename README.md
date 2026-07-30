@@ -21,7 +21,7 @@ transport is deliberately not hidden inside the claim.
 No Rust toolchain is required:
 
 ```bash
-npx -y weavatrix-git@0.3.0 --repository /absolute/path/to/repository
+npx -y weavatrix-git@0.3.1 --repository /absolute/path/to/repository
 ```
 
 Generic stdio client configuration:
@@ -33,7 +33,7 @@ Generic stdio client configuration:
       "command": "npx",
       "args": [
         "-y",
-        "weavatrix-git@0.3.0",
+        "weavatrix-git@0.3.1",
         "--repository",
         "/absolute/path/to/repository"
       ]
@@ -79,7 +79,7 @@ only newline-delimited UTF-8 JSON-RPC to stdout; diagnostics go to stderr.
 Native Cargo installation is also available:
 
 ```bash
-cargo install weavatrix-git --version 0.3.0 --features mcp \
+cargo install weavatrix-git --version 0.3.1 --features mcp \
   --bin weavatrix-git-mcp
 weavatrix-git-mcp --repository /absolute/path/to/repository
 ```
@@ -196,6 +196,22 @@ Repository
 entries, reflog/history length, parent count, and bitmap expansion. The crate
 forbids unsafe Rust. The default library feature set remains dependency-free;
 only the separate `mcp` feature adds `mcport`.
+
+The source tree follows explicit modular boundaries:
+
+| Layer | Responsibility |
+| --- | --- |
+| `model` | object IDs, typed Git objects, errors, and validation contracts |
+| `storage` | loose/pack/MIDX/commit-graph decoding, bounded inflate and caches |
+| `repository` | refs, history, diffs, status, snapshots, trees, and revwalks |
+| `workspace` | deterministic multi-repository queries and correlation |
+| `mcp` | optional read-only protocol adapter over the library |
+| `facade / CLI` | stable Rust exports and diagnostic command entry points |
+
+The checked-in strict architecture contract rejects files over 300 physical
+lines, functions over 100 physical lines, runtime cycles, mixed `foo.rs` plus
+`foo/` module ownership, and any dependency from the protocol-independent
+library into the optional MCP adapter. It has no baseline or exceptions.
 
 ## Correctness
 

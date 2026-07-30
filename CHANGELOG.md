@@ -2,6 +2,14 @@
 
 All notable changes are documented here.
 
+## 0.3.1 - 2026-07-30
+
+- Normalize repository and MCP modules to one idiomatic Rust module-tree form.
+- Add a strict, zero-baseline modular architecture contract with 300-line
+  files, 100-line functions, zero runtime cycles, and no exceptions.
+- Document the library, storage, repository, workspace, MCP, and CLI
+  boundaries while preserving the existing API and native package contract.
+
 ## 0.3.0 - 2026-07-29
 
 - Add a bounded, read-only `weavatrix-git-mcp` server behind the optional
