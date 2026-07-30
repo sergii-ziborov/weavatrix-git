@@ -69,9 +69,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if curl --fail --silent --show-error \
-            "https://crates.io/api/v1/crates/weavatrix/$WEAVATRIX_VERSION" |
-            jq -e --arg version "$WEAVATRIX_VERSION" '.version.num == $version' >/dev/null; then
+          if cargo search weavatrix --limit 20 |
+            grep -F "weavatrix = \"$WEAVATRIX_VERSION\""; then
             echo "weavatrix@$WEAVATRIX_VERSION already exists; skipping publish"
           else
             [[ -n "$CARGO_REGISTRY_TOKEN" ]]
@@ -82,12 +81,8 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 24); do
-            if curl --fail --silent --show-error \
-              "https://crates.io/api/v1/crates/weavatrix/$WEAVATRIX_VERSION" |
-              jq -e --arg version "$WEAVATRIX_VERSION" \
-                '.version.num == $version and .version.crate == "weavatrix"' >/dev/null; then
-              cargo search weavatrix --limit 20 |
-                grep -F 'weavatrix = "1.1.0"'
+            if cargo search weavatrix --limit 20 |
+              grep -F "weavatrix = \"$WEAVATRIX_VERSION\""; then
               exit 0
             fi
             echo "Waiting for crates.io consistency (attempt $attempt/24)"
