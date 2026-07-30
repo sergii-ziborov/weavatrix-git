@@ -1,10 +1,10 @@
-name: Bootstrap canonical Weavatrix Cargo 1.1.1
+name: Bootstrap canonical Weavatrix Cargo 1.1.2
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type publish-weavatrix-cargo-1.1.1 to confirm this one-time publication
+        description: Type publish-weavatrix-cargo-1.1.2 to confirm this one-time publication
         required: true
         type: string
 
@@ -12,13 +12,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: bootstrap-canonical-weavatrix-cargo-1.1.1
+  group: bootstrap-canonical-weavatrix-cargo-1.1.2
   cancel-in-progress: false
 
 env:
   WEAVATRIX_REPOSITORY: sergii-ziborov/weavatrix
-  WEAVATRIX_SOURCE_SHA: b429c648fe330db8942286a289e4af32b7f667ec
-  WEAVATRIX_VERSION: 1.1.1
+  WEAVATRIX_SOURCE_SHA: 8025da0c3e4373faacb89b27fdac3f5de6088afa
+  WEAVATRIX_VERSION: 1.1.2
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
 
 jobs:
@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REPOSITORY" == "sergii-ziborov/weavatrix-git" ]]
-          [[ "$CONFIRMATION" == "publish-weavatrix-cargo-1.1.1" ]]
+          [[ "$CONFIRMATION" == "publish-weavatrix-cargo-1.1.2" ]]
       - name: Check out the exact canonical Weavatrix source
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
