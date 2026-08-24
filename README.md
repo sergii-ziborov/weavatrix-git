@@ -1,9 +1,12 @@
 # Weavatrix Git
 
-[![CI](https://github.com/sergii-ziborov/weavatrix-git/actions/workflows/ci.yml/badge.svg)](https://github.com/sergii-ziborov/weavatrix-git/actions/workflows/ci.yml)
+[![CI](https://github.com/Weavatrix/weavatrix-git/actions/workflows/ci.yml/badge.svg)](https://github.com/Weavatrix/weavatrix-git/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/weavatrix-git.svg)](https://crates.io/crates/weavatrix-git)
 [![npm](https://img.shields.io/npm/v/weavatrix-git.svg)](https://www.npmjs.com/package/weavatrix-git)
 [![docs.rs](https://docs.rs/weavatrix-git/badge.svg)](https://docs.rs/weavatrix-git)
+[![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Part of the [Weavatrix ecosystem](https://weavatrix.com/ecosystem): bounded Git evidence for AI software agents.
 
 `weavatrix-git` gives AI coding agents fast, bounded, read-only Git evidence.
 Install it from npm as a native MCP server or embed its dependency-free Rust
