@@ -8,7 +8,7 @@ const { resolveBinary, targetFor } = require('./bin');
 
 test('package and MCP identities stay aligned', () => {
   assert.equal(packageJson.name, 'weavatrix-git');
-  assert.equal(packageJson.mcpName, 'io.github.weavatrix/weavatrix-git');
+  assert.equal(packageJson.mcpName, 'io.github.Weavatrix/weavatrix-git');
   assert.equal(serverJson.name, packageJson.mcpName);
   assert.equal(serverJson.version, packageJson.version);
   assert.equal(serverJson.packages[0].identifier, packageJson.name);
