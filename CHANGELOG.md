@@ -2,6 +2,15 @@
 
 All notable changes are documented here.
 
+## 0.3.2 - 2026-08-25
+
+- Add `Repository::worktree_safety()` with untracked and ignored counts.
+- Distinguish `Clean`, `IgnoredOnly`, `HasUntracked`, `DirtyTracked`, and
+  `Unknown` without launching Git.
+- Honor `.gitignore` and `$GIT_DIR/info/exclude`; skip `.git` and symlinks.
+- Report linked versus primary versus bare worktree kind and gitlink presence.
+- Keep the crate MIT and dependency-free.
+
 ## 0.3.1 - 2026-07-30
 
 - Normalize repository and MCP modules to one idiomatic Rust module-tree form.

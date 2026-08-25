@@ -56,7 +56,7 @@ binary; repository parsing and MCP handling stay in safe Rust.
 | `git_head` | repository identity, hash kind, symbolic HEAD, exact target ID, pack count |
 | `git_history` | paginated commit IDs, trees, parents, signatures, timestamps, summaries |
 | `git_diff` | paginated added/deleted/modified/type-changed paths with old/new object IDs |
-| `git_status` | tracked index and worktree state; untracked files are intentionally excluded |
+| `git_status` | tracked index and worktree state; untracked files stay on `Repository::worktree_safety()` |
 | `git_snapshot` | canonical immutable path, mode, kind, and object-ID manifest for a revision |
 
 Every list tool returns `nextCursor`, exact object IDs, and a `truncated` flag.
@@ -108,7 +108,7 @@ application reuse Git intelligence without importing a larger product.
 | Path acceleration | changed-path Bloom filters v1/v2 |
 | Reachability | pack and MIDX EWAH bitmaps with RIDX ordering |
 | Index | DIRC v2/v3/v4, auto-refreshing shared snapshots |
-| Queries | typed reads, lazy revwalk, history, tracked status, tree diff |
+| Queries | typed reads, lazy revwalk, history, tracked status, worktree safety, tree diff |
 | Immutable views | canonical commit snapshots with path, mode, and object evidence |
 | Scale-out | parallel open, revision-aware timelines, change sets, correlation |
 | Extension | ordered, thread-safe, read-only custom ODB backends |

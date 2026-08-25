@@ -84,6 +84,18 @@ fn discovers_bare_and_linked_worktree_layouts() {
     assert_eq!(linked.work_dir(), Some(linked_path.as_path()));
     assert_ne!(linked.git_dir(), linked.common_dir());
     assert_eq!(linked.resolve("HEAD").unwrap(), expected);
+    let linked_safety = linked.worktree_safety().unwrap();
+    assert_eq!(linked_safety.kind, weavatrix_git::WorktreeKind::Linked);
+    assert_eq!(
+        linked_safety.level,
+        weavatrix_git::WorktreeSafetyLevel::Clean
+    );
+    let bare_safety = bare.worktree_safety().unwrap();
+    assert_eq!(bare_safety.kind, weavatrix_git::WorktreeKind::Bare);
+    assert_eq!(
+        bare_safety.level,
+        weavatrix_git::WorktreeSafetyLevel::Unknown
+    );
 
     git(&fixture.source, &["checkout", "-q", "--detach"]);
     let detached = Repository::open(&fixture.source).unwrap().head().unwrap();

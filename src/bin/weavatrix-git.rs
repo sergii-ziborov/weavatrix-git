@@ -79,6 +79,18 @@ fn run(mut args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
         }
+        "safety" => {
+            let safety = repo.worktree_safety()?;
+            println!(
+                "{:?}\ttracked_dirty={}\tstaged={}\tuntracked={}\tignored={}\tkind={:?}",
+                safety.level,
+                safety.tracked_dirty,
+                safety.staged_dirty,
+                safety.untracked_count,
+                safety.ignored_count,
+                safety.kind
+            );
+        }
         _ => return Err(format!("unknown command {command:?}").into()),
     }
     Ok(())
