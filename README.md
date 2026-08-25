@@ -24,7 +24,7 @@ transport is deliberately not hidden inside the claim.
 No Rust toolchain is required:
 
 ```bash
-npx -y weavatrix-git@0.3.1 --repository /absolute/path/to/repository
+npx -y weavatrix-git@0.3.2 --repository /absolute/path/to/repository
 ```
 
 Generic stdio client configuration:
@@ -36,7 +36,7 @@ Generic stdio client configuration:
       "command": "npx",
       "args": [
         "-y",
-        "weavatrix-git@0.3.1",
+        "weavatrix-git@0.3.2",
         "--repository",
         "/absolute/path/to/repository"
       ]
@@ -82,7 +82,7 @@ only newline-delimited UTF-8 JSON-RPC to stdout; diagnostics go to stderr.
 Native Cargo installation is also available:
 
 ```bash
-cargo install weavatrix-git --version 0.3.1 --features mcp \
+cargo install weavatrix-git --version 0.3.2 --features mcp \
   --bin weavatrix-git-mcp
 weavatrix-git-mcp --repository /absolute/path/to/repository
 ```
