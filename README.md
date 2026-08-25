@@ -8,10 +8,11 @@
 
 Part of the [Weavatrix ecosystem](https://weavatrix.com/ecosystem): bounded Git evidence for AI software agents.
 
-`weavatrix-git` gives AI coding agents fast, bounded, read-only Git evidence.
-Install it from npm as a native MCP server or embed its dependency-free Rust
-core. Both paths parse repository storage directly: no `git` subprocess, C
-library, hooks, filters, network access, checkout, or mutation.
+`weavatrix-git` gives AI coding agents fast, bounded, **read-only** Git evidence.
+The **Rust crate, CLI, MCP server, and npm package** are the same contract:
+parse repository storage directly. No `git` subprocess, C library, hooks,
+filters, network access, checkout, or mutation. There is no write API in any
+surface.
 
 On the checked-in exact-parity benchmark, 1,000 warm history entries took
 **0.355 ms** with Weavatrix, **0.884 ms** with `gix`, and **1.552 ms** with
@@ -24,7 +25,7 @@ transport is deliberately not hidden inside the claim.
 No Rust toolchain is required:
 
 ```bash
-npx -y weavatrix-git@0.3.2 --repository /absolute/path/to/repository
+npx -y weavatrix-git@0.3.3 --repository /absolute/path/to/repository
 ```
 
 Generic stdio client configuration:
@@ -36,7 +37,7 @@ Generic stdio client configuration:
       "command": "npx",
       "args": [
         "-y",
-        "weavatrix-git@0.3.2",
+        "weavatrix-git@0.3.3",
         "--repository",
         "/absolute/path/to/repository"
       ]
@@ -58,6 +59,7 @@ binary; repository parsing and MCP handling stay in safe Rust.
 | `git_diff` | paginated added/deleted/modified/type-changed paths with old/new object IDs |
 | `git_status` | tracked index and worktree state; untracked files stay on `Repository::worktree_safety()` |
 | `git_snapshot` | canonical immutable path, mode, kind, and object-ID manifest for a revision |
+| `git_worktree_safety` | Clean / IgnoredOnly / HasUntracked / DirtyTracked / Unknown; untracked and ignored counts |
 
 Every list tool returns `nextCursor`, exact object IDs, and a `truncated` flag.
 Non-UTF-8 paths retain their exact bytes in `pathHex`; display text is never
@@ -82,7 +84,7 @@ only newline-delimited UTF-8 JSON-RPC to stdout; diagnostics go to stderr.
 Native Cargo installation is also available:
 
 ```bash
-cargo install weavatrix-git --version 0.3.2 --features mcp \
+cargo install weavatrix-git --version 0.3.3 --features mcp \
   --bin weavatrix-git-mcp
 weavatrix-git-mcp --repository /absolute/path/to/repository
 ```

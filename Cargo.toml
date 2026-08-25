@@ -1,9 +1,9 @@
 [package]
 name = "weavatrix-git"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 rust-version = "1.88"
-description = "Fast, bounded, evidence-carrying Git reader with an optional read-only MCP server"
+description = "Read-only Git evidence: library, CLI, and optional MCP server. Never mutates a repository."
 license = "MIT"
 authors = ["Sergii Ziborov <sergii.ziborov@gmail.com>"]
 homepage = "https://weavatrix.com"

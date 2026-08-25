@@ -2,6 +2,13 @@
 
 All notable changes are documented here.
 
+## 0.3.3 - 2026-08-25
+
+- Spell out the read-only contract for the Rust crate, CLI, MCP, and npm
+  package: no Git subprocess, no checkout, no repository mutation.
+- Expose `Repository::worktree_safety()` as the read-only MCP tool
+  `git_worktree_safety`.
+
 ## 0.3.2 - 2026-08-25
 
 - Add `Repository::worktree_safety()` with untracked and ignored counts.

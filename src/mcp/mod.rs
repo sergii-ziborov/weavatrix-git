@@ -2,6 +2,7 @@
 
 mod arguments;
 mod output;
+mod safety;
 mod tools;
 
 use std::{path::Path, sync::Arc, time::Duration};
@@ -38,7 +39,7 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
         .to_string();
     let instructions = format!(
         "Read-only Git evidence for {location}. No Git subprocesses, hooks, \
-         network access, checkout, or repository mutation."
+         network access, checkout, or repository mutation. No write tools exist."
     );
 
     let head_repository = Arc::clone(&repository);
@@ -46,6 +47,7 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
     let diff_repository = Arc::clone(&repository);
     let status_repository = Arc::clone(&repository);
     let snapshot_repository = Arc::clone(&repository);
+    let safety_repository = Arc::clone(&repository);
 
     Ok(
         ConcurrentMcpServer::new("weavatrix-git", env!("CARGO_PKG_VERSION"))
@@ -121,6 +123,18 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
                 }),
                 move |context, arguments| {
                     tools::snapshot(context, &snapshot_repository, &arguments)
+                },
+            )
+            .tool(
+                "git_worktree_safety",
+                "Read-only worktree safety: clean, ignored-only, untracked, or dirty tracked. Never mutates.",
+                json!({
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": false
+                }),
+                move |context, arguments| {
+                    safety::worktree_safety(context, &safety_repository, &arguments)
                 },
             ),
     )

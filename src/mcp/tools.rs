@@ -184,7 +184,7 @@ pub fn snapshot(context: &RequestContext, repository: &Repository, arguments: &V
     })())
 }
 
-fn active(context: &RequestContext) -> Result<(), String> {
+pub(super) fn active(context: &RequestContext) -> Result<(), String> {
     if context.is_cancelled() {
         Err("request cancelled or deadline elapsed".to_owned())
     } else {
@@ -200,20 +200,20 @@ fn periodic(context: &RequestContext, index: usize) -> Result<(), String> {
     }
 }
 
-fn progress(context: &RequestContext, value: f64, message: &str) -> Result<(), String> {
+pub(super) fn progress(context: &RequestContext, value: f64, message: &str) -> Result<(), String> {
     context
         .report_progress(value, Some(1.0), Some(message))
         .map(|_| ())
         .map_err(|error| error.to_string())
 }
 
-fn reply(result: Result<Value, String>) -> ToolReply {
+pub(super) fn reply(result: Result<Value, String>) -> ToolReply {
     match result {
         Ok(value) => ToolReply::structured(value),
         Err(error) => ToolReply::error(error),
     }
 }
 
-fn message(error: impl std::fmt::Display) -> String {
+pub(super) fn message(error: impl std::fmt::Display) -> String {
     error.to_string()
 }

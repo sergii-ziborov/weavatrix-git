@@ -1,7 +1,8 @@
-//! Dependency-free, read-only Git repository intelligence.
+//! Dependency-free, **read-only** Git repository intelligence.
 //!
-//! The crate parses repository storage directly. It never launches Git,
-//! executes hooks, contacts remotes, or evaluates repository configuration.
+//! The Rust library, CLI, and optional MCP/npm server all parse repository
+//! storage directly. They never launch Git, execute hooks, contact remotes,
+//! check out files, or mutate a repository. There is no write API.
 
 mod acceleration;
 mod backend;
