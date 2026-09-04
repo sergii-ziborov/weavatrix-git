@@ -2,6 +2,14 @@
 
 All notable changes are documented here.
 
+## 0.3.4 - 2026-09-02
+
+- Raise the optional `mcp` feature's `mcport` floor from 0.3.0 to 0.5.0. A
+  pre-1.0 caret requirement does not cross a minor, so the declared floor had
+  pinned this crate two minors behind the published shared runtime and no
+  consumer could resolve forward past it. The MCP surface and its tests are
+  unchanged.
+
 ## 0.3.3 - 2026-08-25
 
 - Spell out the read-only contract for the Rust crate, CLI, MCP, and npm

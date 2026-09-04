@@ -1,6 +1,6 @@
-{
+﻿{
   "name": "weavatrix-git",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Blazingly fast, bounded, read-only Git MCP server for AI coding agents.",
   "mcpName": "io.github.Weavatrix/weavatrix-git",
   "bin": {

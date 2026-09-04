@@ -80,9 +80,9 @@ dependencies = [
 
 [[package]]
 name = "mcport"
-version = "0.3.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e76648023b02c22e57922cf96b91e804b3448a99e64ad558ed205d6d08f83a9"
+checksum = "894dc9aabf47e2b7119d4eb22fc2d77df9664e264d96ad1c179d05889b6bf074"
 dependencies = [
  "blazingly-json",
  "serde",
@@ -161,7 +161,7 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
 name = "weavatrix-git"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "mcport",
 ]
