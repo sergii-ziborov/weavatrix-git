@@ -45,11 +45,8 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
     let head_repository = Arc::clone(&repository);
     let history_repository = Arc::clone(&repository);
     let diff_repository = Arc::clone(&repository);
-    let status_repository = Arc::clone(&repository);
-    let snapshot_repository = Arc::clone(&repository);
-    let safety_repository = Arc::clone(&repository);
 
-    Ok(
+    Ok(working_tree_tools(
         ConcurrentMcpServer::new("weavatrix-git", env!("CARGO_PKG_VERSION"))
             .instructions(instructions)
             .tool(
@@ -95,9 +92,26 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
                     "additionalProperties": false
                 }),
                 move |context, arguments| tools::diff(context, &diff_repository, &arguments),
-            )
-            .tool(
-                "git_status",
+            ),
+        &repository,
+    ))
+}
+
+/// The tools that read the working tree and the object manifest.
+///
+/// Split out of `open_server` so each stays inside the crate's function-length
+/// budget; the registration order and every schema are unchanged.
+fn working_tree_tools(
+    server: ConcurrentMcpServer,
+    repository: &Arc<Repository>,
+) -> ConcurrentMcpServer {
+    let status_repository = Arc::clone(repository);
+    let snapshot_repository = Arc::clone(repository);
+    let safety_repository = Arc::clone(repository);
+
+    server
+        .tool(
+            "git_status",
                 "Read tracked index/worktree status; untracked files are intentionally excluded.",
                 json!({
                     "type": "object",
@@ -136,8 +150,7 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
                 move |context, arguments| {
                     safety::worktree_safety(context, &safety_repository, &arguments)
                 },
-            ),
-    )
+            )
 }
 
 fn mcp_limits() -> Limits {
