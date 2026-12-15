@@ -4,7 +4,7 @@
   "title": "Weavatrix Git",
   "description": "Fast, bounded, read-only Git evidence for local AI coding agents.",
   "repository": {
-    "url": "https://github.com/Weavatrix/weavatrix-git",
+    "url": "https://github.com/sergii-ziborov/weavatrix-git",
     "source": "github"
   },
   "version": "0.3.4",
@@ -16,6 +16,15 @@
       "transport": {
         "type": "stdio"
       }
+    }
+  ],
+  "icons": [
+    {
+      "src": "https://weavatrix.com/assets/weavatrix-mark.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "256x256"
+      ]
     }
   ]
 }
