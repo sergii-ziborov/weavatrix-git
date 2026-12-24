@@ -64,6 +64,11 @@ pub(crate) fn has_crlf(data: &[u8]) -> bool {
     data.windows(2).any(|pair| pair == b"\r\n")
 }
 
+/// Whether a stored blob is text with CR LF, which git then leaves alone.
+pub(crate) fn text_with_crlf(data: &[u8]) -> bool {
+    has_crlf(data) && !looks_binary(data)
+}
+
 /// git's guess for `text=auto`: a NUL, a lone CR or many control bytes.
 fn looks_binary(data: &[u8]) -> bool {
     let (mut printable, mut control) = (0_usize, 0_usize);

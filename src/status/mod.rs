@@ -8,7 +8,7 @@ mod head;
 mod legacy;
 mod queue;
 mod run;
-mod stat;
+pub(crate) mod stat;
 mod untracked;
 mod walk;
 

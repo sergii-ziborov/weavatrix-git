@@ -137,7 +137,7 @@ impl<'a> WorkRules<'a> {
         let index_has_crlf = || match index_id {
             None => Ok(false),
             Some(id) => match self.repo.object_shared(id) {
-                Ok(object) => Ok(eol::has_crlf(&object.data)),
+                Ok(object) => Ok(eol::text_with_crlf(&object.data)),
                 Err(_) => Err(Undecided::MissingObject),
             },
         };

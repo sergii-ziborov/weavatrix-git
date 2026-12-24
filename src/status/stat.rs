@@ -8,14 +8,14 @@ use std::{
 use crate::index::file_time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     File,
     Folder,
     Link,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Stat {
+pub(crate) struct Stat {
     pub kind: Kind,
     pub len: u64,
     pub mtime: (u32, u32),
@@ -24,7 +24,7 @@ pub(super) struct Stat {
 }
 
 /// `path` is only asked for a reparse point, to tell a junction from a link.
-pub(super) fn of(metadata: &Metadata, path: impl FnOnce() -> std::path::PathBuf) -> Stat {
+pub(crate) fn of(metadata: &Metadata, path: impl FnOnce() -> std::path::PathBuf) -> Stat {
     let file_type = metadata.file_type();
     let kind = if file_type.is_symlink() {
         if junction(file_type, path) {
@@ -76,7 +76,7 @@ fn times(metadata: &Metadata) -> ((u32, u32), (u32, u32), bool) {
 }
 
 /// The bytes a link stores: its target with forward slashes.
-pub(super) fn link_target(path: &Path) -> std::io::Result<Vec<u8>> {
+pub(crate) fn link_target(path: &Path) -> std::io::Result<Vec<u8>> {
     let target = fs::read_link(path)?;
     Ok(target.to_string_lossy().replace('\\', "/").into_bytes())
 }

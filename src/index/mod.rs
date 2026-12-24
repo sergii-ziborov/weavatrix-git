@@ -2,6 +2,8 @@
 
 mod entry;
 mod extensions;
+#[cfg(feature = "write")]
+pub(crate) mod raw;
 
 use std::{
     fs,
@@ -81,58 +83,77 @@ impl Index {
     }
 
     fn parse(data: &[u8], repository: &Repository) -> Result<Self> {
-        if data.get(..4) != Some(b"DIRC") {
-            return Err(invalid("invalid index signature"));
-        }
-        let version = read_u32(data, 4)?;
-        if !(2..=4).contains(&version) {
-            return Err(GitError::Unsupported(format!("index version {version}")));
-        }
-        let count = usize::try_from(read_u32(data, 8)?)
-            .map_err(|_| invalid("index entry count overflow"))?;
-        if count > repository.limits().max_index_entries {
-            return Err(GitError::LimitExceeded {
-                resource: "index entries",
-                limit: repository.limits().max_index_entries,
-            });
-        }
-        let trailer = repository.hash_kind().bytes();
-        if data.len() < 12 + trailer {
-            return Err(invalid("truncated index"));
-        }
-        let content_end = data.len() - trailer;
-        check_sum(data, content_end, repository)?;
-        let mut cursor = 12;
-        let mut entries = Vec::with_capacity(count.min(data.len() / 62));
-        let mut stats = Vec::with_capacity(entries.capacity());
-        let mut previous_path = Vec::new();
-        for _ in 0..count {
-            let (entry, stat) = entry::parse_entry(
-                data,
-                &mut cursor,
-                content_end,
-                version,
-                repository.hash_kind(),
-                &previous_path,
-            )?;
-            previous_path.clone_from(&entry.path);
+        let mut entries = Vec::new();
+        let mut stats = Vec::new();
+        let body = read_entries(data, repository, |_, entry, stat| {
             entries.push(entry);
             stats.push(stat);
-        }
-        if !entries.windows(2).all(|pair| {
-            (pair[0].path.as_slice(), pair[0].stage) < (pair[1].path.as_slice(), pair[1].stage)
-        }) {
-            return Err(invalid("index entries are not sorted"));
-        }
-        let tree = extensions::parse(data, cursor, content_end, repository.hash_kind())?;
+        })?;
+        let tree = extensions::parse(data, body.entries_end, body.end, repository.hash_kind())?;
         Ok(Self {
-            version,
+            version: body.version,
             entries,
             stats,
             written: (0, 0),
             tree,
         })
     }
+}
+
+/// Where the parts of an index file are.
+struct Body {
+    version: u32,
+    entries_end: usize,
+    /// End of the extensions; the checksum follows.
+    end: usize,
+}
+
+/// Check header, checksum and order, and hand out each entry with its offset.
+fn read_entries(
+    data: &[u8],
+    repository: &Repository,
+    mut each: impl FnMut(usize, IndexEntry, EntryStat),
+) -> Result<Body> {
+    if data.get(..4) != Some(b"DIRC") {
+        return Err(invalid("invalid index signature"));
+    }
+    let version = read_u32(data, 4)?;
+    if !(2..=4).contains(&version) {
+        return Err(GitError::Unsupported(format!("index version {version}")));
+    }
+    let count =
+        usize::try_from(read_u32(data, 8)?).map_err(|_| invalid("index entry count overflow"))?;
+    if count > repository.limits().max_index_entries {
+        return Err(GitError::LimitExceeded {
+            resource: "index entries",
+            limit: repository.limits().max_index_entries,
+        });
+    }
+    let trailer = repository.hash_kind().bytes();
+    if data.len() < 12 + trailer {
+        return Err(invalid("truncated index"));
+    }
+    let end = data.len() - trailer;
+    check_sum(data, end, repository)?;
+    let mut cursor = 12;
+    let mut previous = (Vec::new(), 0);
+    for i in 0..count {
+        let start = cursor;
+        let hash = repository.hash_kind();
+        let (entry, nanos) =
+            entry::parse_entry(data, &mut cursor, end, version, hash, &previous.0)?;
+        let key = (entry.path.clone(), entry.stage);
+        if i > 0 && previous >= key {
+            return Err(invalid("index entries are not sorted"));
+        }
+        previous = key;
+        each(start, entry, nanos);
+    }
+    Ok(Body {
+        version,
+        entries_end: cursor,
+        end,
+    })
 }
 
 /// An all-zero trailer is what `index.skipHash` writes.

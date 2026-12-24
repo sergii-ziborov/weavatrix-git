@@ -3,7 +3,7 @@ name = "weavatrix-git"
 version = "0.3.4"
 edition = "2024"
 rust-version = "1.88"
-description = "Read-only Git evidence: library, CLI, and optional MCP server. Never mutates a repository."
+description = "Read-only Git evidence: library, CLI, and optional MCP server. Never writes unless the opt-in `write` feature is on."
 license = "MIT"
 authors = ["Sergii Ziborov <sergii.ziborov@gmail.com>"]
 homepage = "https://weavatrix.com"
@@ -26,6 +26,9 @@ mcport = { version = "0.5.0", optional = true }
 [features]
 default = []
 mcp = ["dep:mcport"]
+# Stage, unstage and local commit for library users. The CLI, the MCP server and
+# the npm package never use it.
+write = []
 
 [[bin]]
 name = "weavatrix-git"

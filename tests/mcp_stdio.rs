@@ -137,6 +137,10 @@ fn subprocess_serves_a_fragmented_read_only_session() {
     assert!(stdout.contains("\"name\":\"git_diff\""), "{stdout}");
     assert!(stdout.contains("\"name\":\"git_status\""), "{stdout}");
     assert!(stdout.contains("\"name\":\"git_snapshot\""), "{stdout}");
+    // No feature may add a tool that writes: CI runs this with all of them.
+    let list = lines.iter().find(|line| line.contains("\"tools\":["));
+    let names = list.expect("tool list").matches("\"name\":\"git_").count();
+    assert_eq!(names, 6, "{stdout}");
     assert!(stdout.contains("\"structuredContent\""), "{stdout}");
     assert!(stdout.contains("\"commits\""), "{stdout}");
     assert!(stdout.contains("\"changes\""), "{stdout}");

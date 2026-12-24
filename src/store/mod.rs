@@ -76,11 +76,8 @@ impl ObjectStore {
         }
         let mut result =
             self.read_inner(&self.snapshot(), id, max_object_bytes, max_delta_depth, 0);
-        let gone = match &result {
-            Err(GitError::NotFound(_)) => true,
-            Err(GitError::Io(error)) => error.kind() == std::io::ErrorKind::NotFound,
-            _ => false,
-        };
+        // A pack that is being deleted is "access denied" on Windows.
+        let gone = matches!(&result, Err(GitError::NotFound(_) | GitError::Io(_)));
         if gone && self.reload()? {
             result = self.read_inner(&self.snapshot(), id, max_object_bytes, max_delta_depth, 0);
         }

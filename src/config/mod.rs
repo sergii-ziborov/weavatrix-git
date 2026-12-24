@@ -83,6 +83,24 @@ impl Config {
         }
     }
 
+    /// Every setting whose key starts with `prefix`, in file order.
+    #[cfg(feature = "write")]
+    pub(crate) fn below<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> {
+        self.values
+            .iter()
+            .filter(move |(name, _)| name.starts_with(prefix))
+            .map(|(name, value)| (name.as_str(), value.as_deref().unwrap_or("true")))
+    }
+
+    /// What could not be read, if anything.
+    #[cfg(feature = "write")]
+    pub(crate) fn missing(&self) -> Option<String> {
+        self.incomplete.clone().or_else(|| {
+            self.system_unknown
+                .then(|| "the system config was not found".to_owned())
+        })
+    }
+
     /// Whether an absent setting may still be set somewhere we did not read.
     pub(crate) fn may_miss(&self) -> bool {
         self.system_unknown || self.incomplete.is_some()

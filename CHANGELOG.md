@@ -17,10 +17,15 @@ Needs a 0.4.0 release: new public items, and `status()` now answers as git does.
 - Fix `worktree_safety()`: empty and ignored-only folders no longer count as
   untracked, an untracked folder counts once, a submodule is not `Linked`, and
   `info/exclude` is read in linked work trees.
+- Add the feature `write`, off by default: `write::Writer` with `stage`,
+  `unstage`, `commit` of the index, of paths or of hunks, and `can_stage` /
+  `can_commit`. Anything only git can do right is a `Reason`, and nothing is
+  written then. This ends the promise of "no write API in any surface"; the
+  default build, CLI, MCP server and npm package stay read-only.
 - Ignore rules follow git's wildmatch and `core.excludesFile`.
 - Read the config files with includes, honour `core.worktree`, verify the
-  index checksum, find packs that appear after opening, and no longer fail when
-  a ref name is also a folder.
+  index checksum, find packs that appear after opening, survive a `git gc` that
+  removes packs meanwhile, and no longer fail when a ref name is also a folder.
 
 ## 0.3.4 - 2026-09-02
 

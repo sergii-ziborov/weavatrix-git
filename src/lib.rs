@@ -1,8 +1,13 @@
 //! Dependency-free, **read-only** Git repository intelligence.
 //!
 //! The Rust library, CLI, and optional MCP/npm server all parse repository
-//! storage directly. They never launch Git, execute hooks, contact remotes,
-//! check out files, or mutate a repository. There is no write API.
+//! storage directly. They never launch Git, execute hooks, contact remotes, or
+//! check out files.
+//!
+//! Read-only by default: without the feature `write` there is no write API,
+//! and the CLI, the MCP server and the npm package never write. The feature
+//! adds the module `write` with stage, unstage and local commit; no network,
+//! hooks, filters or signing. See `docs/write.md`.
 //!
 //! Work-tree status, line diffs and branches are described in
 //! `docs/worktree.md`.
@@ -50,6 +55,8 @@ mod tree;
 mod undecided;
 mod work_rules;
 mod worktree_safety;
+#[cfg(feature = "write")]
+pub mod write;
 
 pub use ahead_behind::Tracking;
 pub use backend::{MemoryObjectBackend, ObjectBackend};

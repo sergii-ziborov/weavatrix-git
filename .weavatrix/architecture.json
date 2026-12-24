@@ -65,6 +65,11 @@
       ]
     },
     {
+      "id": "write",
+      "name": "Opt-in stage, unstage and local commit",
+      "paths": ["src/write"]
+    },
+    {
       "id": "mcp-adapter",
       "name": "Optional bounded read-only MCP adapter",
       "paths": ["src/mcp"]
@@ -89,9 +94,23 @@
       "kinds": ["imports", "re_exports", "depends_on"]
     },
     {
+      "id": "read-parts-do-not-depend-on-write",
+      "action": "forbid",
+      "from": ["model", "storage", "repository", "workspace", "mcp-adapter"],
+      "to": ["write"],
+      "kinds": ["imports", "re_exports", "depends_on"]
+    },
+    {
+      "id": "write-does-not-depend-on-mcp",
+      "action": "forbid",
+      "from": ["write"],
+      "to": ["mcp-adapter"],
+      "kinds": ["imports", "re_exports", "depends_on"]
+    },
+    {
       "id": "runtime-does-not-depend-on-verification",
       "action": "forbid",
-      "from": ["model", "storage", "repository", "workspace", "mcp-adapter", "facade"],
+      "from": ["model", "storage", "repository", "workspace", "write", "mcp-adapter", "facade"],
       "to": ["verification"],
       "kinds": ["imports", "re_exports", "depends_on"]
     }

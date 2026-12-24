@@ -1,6 +1,6 @@
 # Work tree, diffs and branches
 
-Read only, like the rest of the crate: nothing here starts git or writes.
+Nothing here starts git or writes. For stage and commit see [write.md](write.md).
 
 ```rust
 use weavatrix_git::{

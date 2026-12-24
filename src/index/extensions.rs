@@ -44,11 +44,15 @@ pub(super) fn parse(
             .ok_or_else(|| invalid("index extension is out of bounds"))?;
         if signature == b"TREE" {
             // A broken cache only costs speed, so it is dropped, not an error.
-            tree = node(&mut &data[cursor + 8..next], hash, 0);
+            tree = tree_cache(&data[cursor + 8..next], hash);
         }
         cursor = next;
     }
     Ok(tree)
+}
+
+pub(super) fn tree_cache(mut data: &[u8], hash: HashKind) -> Option<CacheTree> {
+    node(&mut data, hash, 0)
 }
 
 fn node(data: &mut &[u8], hash: HashKind, depth: usize) -> Option<CacheTree> {

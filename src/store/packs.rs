@@ -1,8 +1,10 @@
 //! The packs of every object folder, as one snapshot.
 
-use std::{collections::HashMap, fs, path::PathBuf};
+use std::{collections::HashMap, fs, path::PathBuf, time::Duration};
 
-use crate::{HashKind, ObjectId, Result, midx::MultiPackIndex, pack::PackIndex};
+use crate::{GitError, HashKind, ObjectId, Result, midx::MultiPackIndex, pack::PackIndex};
+
+const TRIES: usize = 5;
 
 pub(super) struct MidxRoute {
     pub index: MultiPackIndex,
@@ -17,15 +19,38 @@ pub(super) struct Packs {
 }
 
 impl Packs {
+    /// `git gc` may remove a pack between the listing and the reading; then
+    /// the new list is the right one.
     pub(super) fn open(
         directories: &[PathBuf],
         hash: HashKind,
         delta_cache_bytes: usize,
     ) -> Result<Self> {
+        let mut found = pack_names(directories)?;
+        for _ in 0..TRIES {
+            let packs = Self::read(directories, &found, hash, delta_cache_bytes);
+            if !matches!(packs, Err(GitError::Io(_))) {
+                return packs;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+            let now = pack_names(directories)?;
+            if now == found {
+                break;
+            }
+            found = now;
+        }
+        Self::read(directories, &found, hash, delta_cache_bytes)
+    }
+
+    fn read(
+        directories: &[PathBuf],
+        found: &[Vec<PathBuf>],
+        hash: HashKind,
+        delta_cache_bytes: usize,
+    ) -> Result<Self> {
         let mut packs = Vec::new();
         let mut midx = Vec::new();
-        let found = pack_names(directories)?;
-        for (directory, paths) in directories.iter().zip(&found) {
+        for (directory, paths) in directories.iter().zip(found) {
             let mut route = HashMap::new();
             for path in paths {
                 let name = path

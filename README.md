@@ -11,10 +11,10 @@
 Part of the [Weavatrix ecosystem](https://weavatrix.com/ecosystem): bounded Git evidence for AI software agents.
 
 `weavatrix-git` gives AI coding agents fast, bounded, **read-only** Git evidence.
-The **Rust crate, CLI, MCP server, and npm package** are the same contract:
-parse repository storage directly. No `git` subprocess, C library, hooks,
-filters, network access, checkout, or mutation. There is no write API in any
-surface.
+The **Rust crate, CLI, MCP server, and npm package** parse repository storage
+directly: no `git` subprocess, C library, hooks, filters, network or checkout.
+Read-only by default. The CLI, MCP server and npm package never write. The Rust
+feature `write` adds [stage, unstage and local commit](docs/write.md).
 
 On the checked-in exact-parity benchmark, 1,000 warm history entries took
 **0.355 ms** with Weavatrix, **0.884 ms** with `gix`, and **1.552 ms** with
@@ -78,8 +78,7 @@ Tokio-free runtime:
 - bounded Git object, history, tree, bitmap, reflog, and index reads;
 - optional progress notifications and configurable response batching.
 
-Defaults are suitable for interactive stdio. `--help` exposes overrides for
-byte budgets, concurrency, queues, deadline, and batch size. The server writes
+Defaults suit interactive stdio; `--help` lists the overrides. The server writes
 only newline-delimited UTF-8 JSON-RPC to stdout; diagnostics go to stderr.
 
 Native Cargo installation is also available:
@@ -92,9 +91,8 @@ weavatrix-git-mcp --repository /absolute/path/to/repository
 
 ## Why a separate crate?
 
-A scanner discovers files. A code graph models relationships. This crate owns
-version-control evidence. Keeping that boundary independent lets any Rust
-application reuse Git intelligence without importing a larger product.
+A scanner finds files, a code graph models relationships, and this crate owns
+version-control evidence, so any Rust program can use it on its own.
 
 ## Supported contract
 
@@ -199,10 +197,9 @@ Repository
         +-- pack/MIDX bitmap -> reachable object IDs
 ```
 
-`Limits` bounds object bytes, cache bytes, delta/ref/tree depth, tree and index
-entries, reflog/history length, parent count, and bitmap expansion. The crate
-forbids unsafe Rust. The default library feature set remains dependency-free;
-only the separate `mcp` feature adds `mcport`.
+`Limits` bounds object, cache and tree sizes, delta/ref/tree depth, history and
+bitmap expansion. The crate forbids unsafe Rust and has no dependency; only the
+separate `mcp` feature adds `mcport`.
 
 The source tree follows explicit modular boundaries:
 
@@ -212,6 +209,7 @@ The source tree follows explicit modular boundaries:
 | `storage` | loose/pack/MIDX/commit-graph decoding, bounded inflate and caches |
 | `repository` | refs, history, diffs, status, snapshots, trees, and revwalks |
 | `workspace` | deterministic multi-repository queries and correlation |
+| `write` | opt-in stage, unstage and local commit; nothing else imports it |
 | `mcp` | optional read-only protocol adapter over the library |
 | `facade / CLI` | stable Rust exports and diagnostic command entry points |
 
@@ -232,7 +230,8 @@ The suite creates real Git repositories and verifies:
 - index v2/v4, reflog, revwalk; status, line diff, branches and ignore rules;
 - deterministic parallel and cross-repository results;
 - immutable revision snapshots, merged timelines, and batch change sets;
-- hostile format and configured-limit failures.
+- hostile format and configured-limit failures;
+- writes against git, with a crash or an error at every step on the disk.
 
 Current core line coverage is 85.27%. CI runs Rust 1.88 on Linux, Windows, and macOS,
 Clippy with warnings denied, coverage, audit, docs, and package verification.
@@ -284,12 +283,13 @@ history order, shared locations, paths, and object IDs were proven first.
 | Lazy revwalk, reflog, index, tracked status | yes | yes | yes | yes |
 | First-class cross-repository evidence queries | yes | application code | application code | application code |
 | Canonical immutable commit manifest | yes | application code | traversal API | tree walk API |
-| Network and mutation | no | yes | yes | yes |
+| Network | no | yes | yes | yes |
+| Stage and local commit | opt-in feature | yes | yes | yes |
 
 The deliberate remaining exclusions are pack index v1, reftable, incremental
 MIDX chains, split/sparse index extensions, shallow and replace-object
-semantics, revision-expression grammar, untracked/ignore/filter-aware status,
-submodule worktree status, network operations, and mutation.
+semantics, revision-expression grammar, filter-aware and submodule work-tree
+status, network operations, checkout, merge, hooks, filters and signing.
 
 Use Git, `gix`, or `libgit2` for a complete client. Use this crate when bounded
 local evidence, a small audit surface, deterministic reads, and zero

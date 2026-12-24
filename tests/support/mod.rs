@@ -2,6 +2,11 @@
 
 #![allow(dead_code)]
 
+#[cfg(feature = "write")]
+pub mod refusals;
+#[cfg(feature = "write")]
+pub mod write;
+
 use std::{
     fs,
     io::Write,
