@@ -1,24 +1,21 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashSet, VecDeque},
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
 };
 
-use crate::{
-    GitError, HashKind, Object, ObjectId, Repository, Result, cache::ByteCache, loose,
-    midx::MultiPackIndex, pack::PackIndex,
-};
+mod packs;
 
-struct MidxRoute {
-    index: MultiPackIndex,
-    packs: HashMap<String, usize>,
-}
+use packs::{Packs, pack_names};
+
+use crate::{GitError, HashKind, Object, ObjectId, Repository, Result, cache::ByteCache, loose};
 
 pub(crate) struct ObjectStore {
     directories: Vec<PathBuf>,
-    packs: Vec<PackIndex>,
-    midx: Vec<MidxRoute>,
+    hash: HashKind,
+    delta_cache_bytes: usize,
+    packs: RwLock<Arc<Packs>>,
     object_cache: Mutex<ByteCache<ObjectId, Arc<Object>>>,
 }
 
@@ -30,45 +27,37 @@ impl ObjectStore {
         delta_cache_bytes: usize,
     ) -> Result<Self> {
         let directories = object_directories(primary)?;
-        let mut packs = Vec::new();
-        let mut midx = Vec::new();
-        for directory in &directories {
-            let pack_directory = directory.join("pack");
-            let entries = match fs::read_dir(&pack_directory) {
-                Ok(entries) => entries,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(error.into()),
-            };
-            let mut paths = entries
-                .filter_map(std::result::Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|value| value == "idx"))
-                .collect::<Vec<_>>();
-            paths.sort_unstable();
-            let mut route = HashMap::new();
-            for path in paths {
-                let name = path
-                    .file_name()
-                    .and_then(|value| value.to_str())
-                    .ok_or_else(|| crate::error::invalid("pack index name is not UTF-8"))?
-                    .to_owned();
-                let slot = packs.len();
-                packs.push(PackIndex::open(&path, hash, delta_cache_bytes)?);
-                route.insert(name, slot);
-            }
-            if let Some(index) = MultiPackIndex::open(&pack_directory, hash)? {
-                midx.push(MidxRoute {
-                    index,
-                    packs: route,
-                });
-            }
-        }
+        let packs = Packs::open(&directories, hash, delta_cache_bytes)?;
         Ok(Self {
             directories,
-            packs,
-            midx,
+            hash,
+            delta_cache_bytes,
+            packs: RwLock::new(Arc::new(packs)),
             object_cache: Mutex::new(ByteCache::new(object_cache_bytes)),
         })
+    }
+
+    fn snapshot(&self) -> Arc<Packs> {
+        Arc::clone(
+            &self
+                .packs
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+    }
+
+    /// Read the pack list again; true if it changed (a fetch or a repack).
+    fn reload(&self) -> Result<bool> {
+        let names = pack_names(&self.directories)?;
+        if names.concat() == self.snapshot().names {
+            return Ok(false);
+        }
+        let packs = Packs::open(&self.directories, self.hash, self.delta_cache_bytes)?;
+        *self
+            .packs
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(packs);
+        Ok(true)
     }
 
     pub(crate) fn read_shared(
@@ -85,7 +74,17 @@ impl ObjectStore {
         {
             return Ok(object);
         }
-        let object = self.read_inner(id, max_object_bytes, max_delta_depth, 0)?;
+        let mut result =
+            self.read_inner(&self.snapshot(), id, max_object_bytes, max_delta_depth, 0);
+        let gone = match &result {
+            Err(GitError::NotFound(_)) => true,
+            Err(GitError::Io(error)) => error.kind() == std::io::ErrorKind::NotFound,
+            _ => false,
+        };
+        if gone && self.reload()? {
+            result = self.read_inner(&self.snapshot(), id, max_object_bytes, max_delta_depth, 0);
+        }
+        let object = result?;
         let bytes = object.data.len();
         let object = Arc::new(object);
         self.object_cache
@@ -96,11 +95,11 @@ impl ObjectStore {
     }
 
     pub(crate) fn pack_count(&self) -> usize {
-        self.packs.len()
+        self.snapshot().indexes.len()
     }
 
     pub(crate) fn multi_pack_index_count(&self) -> usize {
-        self.midx.len()
+        self.snapshot().midx.len()
     }
 
     pub(crate) fn bitmap_reachable(
@@ -108,12 +107,13 @@ impl ObjectStore {
         id: ObjectId,
         max_objects: usize,
     ) -> Result<Option<Vec<ObjectId>>> {
-        for route in &self.midx {
+        let snapshot = self.snapshot();
+        for route in &snapshot.midx {
             if let Some(objects) = route.index.bitmap_reachable(id, max_objects)? {
                 return Ok(Some(objects));
             }
         }
-        for pack in &self.packs {
+        for pack in &snapshot.indexes {
             if let Some(objects) = pack.bitmap_reachable(id, max_objects)? {
                 return Ok(Some(objects));
             }
@@ -123,18 +123,18 @@ impl ObjectStore {
 
     pub(crate) fn contains(&self, id: ObjectId) -> bool {
         let hex = id.to_hex();
-        self.directories
+        let loose = self
+            .directories
             .iter()
-            .any(|directory| directory.join(&hex[..2]).join(&hex[2..]).is_file())
-            || self
-                .midx
-                .iter()
-                .any(|route| route.index.find(id).is_ok_and(|value| value.is_some()))
-            || self.packs.iter().any(|pack| pack.offset(id).is_some())
+            .any(|directory| directory.join(&hex[..2]).join(&hex[2..]).is_file());
+        loose
+            || self.snapshot().contains(id)
+            || (self.reload().unwrap_or(false) && self.snapshot().contains(id))
     }
 
     fn read_inner(
         &self,
+        snapshot: &Packs,
         id: ObjectId,
         max_object_bytes: usize,
         max_delta_depth: usize,
@@ -151,17 +151,23 @@ impl ObjectStore {
                 return Ok(object);
             }
         }
-        for route in &self.midx {
+        for route in &snapshot.midx {
             let Some(location) = route.index.find(id)? else {
                 continue;
             };
             let pack = route
                 .packs
                 .get(location.pack)
-                .and_then(|slot| self.packs.get(*slot))
+                .and_then(|slot| snapshot.indexes.get(*slot))
                 .ok_or_else(|| crate::error::invalid("MIDX references a missing pack index"))?;
             let external = |base, next_depth| {
-                self.read_inner(base, max_object_bytes, max_delta_depth, next_depth)
+                self.read_inner(
+                    snapshot,
+                    base,
+                    max_object_bytes,
+                    max_delta_depth,
+                    next_depth,
+                )
             };
             return pack.read_at(
                 id,
@@ -172,9 +178,15 @@ impl ObjectStore {
                 depth,
             );
         }
-        for pack in &self.packs {
+        for pack in &snapshot.indexes {
             let external = |base, next_depth| {
-                self.read_inner(base, max_object_bytes, max_delta_depth, next_depth)
+                self.read_inner(
+                    snapshot,
+                    base,
+                    max_object_bytes,
+                    max_delta_depth,
+                    next_depth,
+                )
             };
             if let Some(object) =
                 pack.read(id, max_object_bytes, max_delta_depth, &external, depth)?

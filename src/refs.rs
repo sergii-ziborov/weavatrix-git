@@ -37,6 +37,8 @@ pub(crate) fn read_text(path: &Path) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(value) => Ok(Some(value.trim().to_owned())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        // `refs/heads/feat` may be a folder; it is then not a ref.
+        Err(_) if path.is_dir() => Ok(None),
         Err(error) => Err(error.into()),
     }
 }

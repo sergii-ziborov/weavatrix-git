@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::{GitError, HashKind, Result, error::invalid, refs};
+use crate::{GitError, HashKind, Result, config, error::invalid, refs};
 
 pub(crate) fn discover(start: &Path) -> Result<(Option<PathBuf>, PathBuf)> {
     let canonical = start.canonicalize()?;
@@ -44,24 +44,35 @@ pub(crate) fn common_dir(git_dir: &Path) -> Result<PathBuf> {
     })
 }
 
-pub(crate) fn hash_kind(common_dir: &Path) -> Result<HashKind> {
-    let config = fs::read_to_string(common_dir.join("config"))?;
-    let mut extensions = false;
-    for line in config.lines().map(str::trim) {
-        if line.starts_with('[') {
-            extensions = line.eq_ignore_ascii_case("[extensions]");
-        } else if extensions
-            && let Some((key, value)) = line.split_once('=')
-            && key.trim().eq_ignore_ascii_case("objectformat")
-        {
-            return match value.trim().to_ascii_lowercase().as_str() {
-                "sha1" => Ok(HashKind::Sha1),
-                "sha256" => Ok(HashKind::Sha256),
-                other => Err(GitError::Unsupported(format!("object format {other}"))),
-            };
-        }
+/// What the repository's own config says about its shape.
+pub(crate) struct Shape {
+    pub hash: HashKind,
+    pub work_tree: Option<PathBuf>,
+}
+
+pub(crate) fn shape(git_dir: &Path, common_dir: &Path) -> Result<Shape> {
+    let mut pairs = config::parse(&fs::read(common_dir.join("config"))?)?;
+    let value = |pairs: &[(String, Option<String>)], key: &str| {
+        let found = pairs.iter().rev().find(|(name, _)| name == key);
+        found.and_then(|(_, value)| value.clone())
+    };
+    let worktree_config = value(&pairs, "extensions.worktreeconfig");
+    if worktree_config.and_then(|v| config::parse_bool(&v)) == Some(true)
+        && let Ok(data) = fs::read(git_dir.join("config.worktree"))
+    {
+        pairs.extend(config::parse(&data)?);
     }
-    Ok(HashKind::Sha1)
+    let format = value(&pairs, "extensions.objectformat");
+    let hash = match format.map(|v| v.to_ascii_lowercase()).as_deref() {
+        None | Some("sha1") => HashKind::Sha1,
+        Some("sha256") => HashKind::Sha256,
+        Some(other) => return Err(GitError::Unsupported(format!("object format {other}"))),
+    };
+    // A linked work tree keeps its own root; core.worktree names the main one.
+    let work_tree = value(&pairs, "core.worktree")
+        .filter(|_| git_dir == common_dir)
+        .map(|path| git_dir.join(path));
+    Ok(Shape { hash, work_tree })
 }
 
 fn parse_git_file(path: &Path, work_dir: &Path) -> Result<PathBuf> {

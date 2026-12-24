@@ -1,0 +1,127 @@
+//! Settings and ignore rules from many places, as git reads them.
+
+mod support;
+
+use std::fs;
+
+use support::{Fixture, git_in};
+use weavatrix_git::{
+    OpenOptions, Repository, State, StatusCache, StatusOptions, SystemConfig, Untracked,
+    WorktreeKind, WorktreeSafetyLevel,
+};
+
+#[test]
+fn includes_and_user_named_files() {
+    let repo = Fixture::new("false");
+    let config = repo.path.join(".git/config");
+    let inner = "[core]\n\texcludesfile = EXCLUDES\n\tattributesfile = ATTRS\n";
+    let slash = |name: &str| repo.path.join(name).to_string_lossy().replace('\\', "/");
+    let inner = inner
+        .replace("EXCLUDES", &slash(".git/my-ignore"))
+        .replace("ATTRS", &slash(".git/my-attrs"));
+    repo.write(".git/inner.cfg", inner);
+    repo.write(".git/branch.cfg", "[core]\n\tautocrlf = true\n");
+    repo.write(".git/my-ignore", "*.tmp\n");
+    repo.write(".git/my-attrs", "*.keep -text\n");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("[includeIf \"gitdir:**/.git\"]\n\tpath = inner.cfg\n");
+    text.push_str("[includeIf \"onbranch:main\"]\n\tpath = branch.cfg\n");
+    fs::write(&config, text).unwrap();
+    repo.write("a.keep", "x\n");
+    repo.write("a.txt", "x\n");
+    repo.commit_all();
+    repo.write("a.keep", "x\r\n");
+    repo.write("a.txt", "x\r\n");
+    repo.write("junk.tmp", "j");
+    repo.assert_parity("includes");
+}
+
+#[test]
+fn linked_worktree_and_core_worktree() {
+    let repo = Fixture::new("false");
+    repo.write("a", "a\n");
+    repo.commit_all();
+    repo.write(".git/info/exclude", "*.local\n");
+    let linked = Fixture {
+        path: repo.path.with_extension("linked"),
+    };
+    let target = linked.path.to_str().unwrap();
+    repo.git(&["worktree", "add", "-q", target, "-b", "other"]);
+    linked.write("x.local", "x");
+    linked.write("seen", "x");
+    linked.assert_parity("linked worktree");
+    let safety = linked.open().worktree_safety().unwrap();
+    assert_eq!(safety.kind, WorktreeKind::Linked);
+    assert_eq!(safety.untracked_count, 1);
+
+    let moved = Fixture::new("false");
+    moved.write("tree/f", "f\n");
+    moved.git(&["config", "core.worktree", "../tree"]);
+    let opened = moved.open();
+    assert!(opened.work_dir().unwrap().ends_with("tree"));
+}
+
+#[test]
+fn a_system_file_decides_line_ends() {
+    let repo = Fixture::new("false");
+    repo.git(&["config", "--unset", "core.autocrlf"]);
+    repo.write("a", "x\n");
+    repo.git(&["-c", "core.autocrlf=false", "add", "a"]);
+    repo.git(&["commit", "-q", "-m", "a"]);
+    repo.write("a", "x\r\n");
+    repo.write("system", "[core]\n\tautocrlf = true\n");
+    repo.write("plain", "[core]\n\tautocrlf = false\n");
+    let worktree = |system: SystemConfig| {
+        let options = OpenOptions {
+            system_config: system,
+            ..OpenOptions::default()
+        };
+        let status = StatusOptions {
+            untracked: Untracked::No,
+            ..StatusOptions::default()
+        };
+        let repository = Repository::open_with_options(&repo.path, options).unwrap();
+        let rows = repository
+            .work_status(&status, &mut StatusCache::default())
+            .unwrap();
+        rows.entries.first().map(|entry| entry.worktree.clone())
+    };
+    // The size already differs, so git and the engine say M without reading.
+    assert_eq!(
+        worktree(SystemConfig::File(repo.path.join("system"))),
+        Some(State::Modified)
+    );
+    repo.git(&["update-index", "--cacheinfo", &{
+        let id = repo.text(&["rev-parse", "HEAD:a"]);
+        format!("100644,{id},a")
+    }]);
+    // With no size in the index the content decides.
+    assert_eq!(worktree(SystemConfig::File(repo.path.join("system"))), None);
+    assert_eq!(
+        worktree(SystemConfig::File(repo.path.join("plain"))),
+        Some(State::Modified)
+    );
+    let missing = worktree(SystemConfig::File(repo.path.join("missing")));
+    assert!(matches!(missing, Some(State::Undecided(_))), "{missing:?}");
+    // The one this machine has, found without starting git.
+    let system = String::from_utf8(git_in(
+        &repo.path,
+        &["config", "--get", "--default=", "core.autocrlf"],
+    ))
+    .unwrap();
+    let expected = (system.trim() != "true").then_some(State::Modified);
+    assert_eq!(worktree(SystemConfig::Detect), expected);
+}
+
+#[test]
+fn folders_count_once_and_empty_ones_not_at_all() {
+    let repo = Fixture::new("false");
+    repo.write(".gitignore", "*.o\n");
+    repo.commit_all();
+    repo.write("deep/er/est/file", "x");
+    repo.write("only/x.o", "x");
+    fs::create_dir_all(repo.path.join("hollow/inner")).unwrap();
+    let safety = repo.open().worktree_safety().unwrap();
+    assert_eq!((safety.untracked_count, safety.ignored_count), (1, 1));
+    assert_eq!(safety.level, WorktreeSafetyLevel::HasUntracked);
+}

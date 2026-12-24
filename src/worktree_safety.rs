@@ -1,10 +1,6 @@
 //! Worktree safety summary for consumers that must not invent Git state.
 
-use std::{collections::BTreeSet, fs};
-
-use crate::{
-    Repository, Result, StatusKind, gitignore::IgnoreStack, worktree_walk::count_untracked,
-};
+use crate::{Repository, Result, State, StatusCache, StatusKind, StatusOptions, WorkStatus};
 
 /// How the repository is attached to a working tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,122 +79,141 @@ pub struct WorktreeSafety {
 }
 
 impl WorktreeSafety {
-    fn from_parts(
-        kind: WorktreeKind,
-        tracked_dirty: bool,
-        staged_dirty: bool,
-        untracked_count: u64,
-        ignored_count: u64,
-        submodule_unknown: bool,
-        evidence: Vec<WorktreeEvidence>,
-    ) -> Self {
+    fn from_parts(kind: WorktreeKind, counts: Counts) -> Self {
         let level = if kind == WorktreeKind::Bare {
             WorktreeSafetyLevel::Unknown
-        } else if tracked_dirty {
+        } else if counts.tracked_dirty {
             WorktreeSafetyLevel::DirtyTracked
-        } else if untracked_count > 0 {
+        } else if counts.undecided {
+            WorktreeSafetyLevel::Unknown
+        } else if counts.untracked > 0 {
             WorktreeSafetyLevel::HasUntracked
-        } else if ignored_count > 0 {
+        } else if counts.ignored > 0 {
             WorktreeSafetyLevel::IgnoredOnly
         } else {
             WorktreeSafetyLevel::Clean
         };
         Self {
-            tracked_dirty,
-            staged_dirty,
-            untracked_count,
-            ignored_count,
-            submodule_unknown,
+            tracked_dirty: counts.tracked_dirty,
+            staged_dirty: counts.staged_dirty,
+            untracked_count: counts.untracked,
+            ignored_count: counts.ignored,
+            submodule_unknown: counts.submodule_unknown,
             kind,
             level,
-            evidence,
+            evidence: counts.evidence,
         }
     }
+}
+
+#[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // the flags of `WorktreeSafety`
+struct Counts {
+    tracked_dirty: bool,
+    staged_dirty: bool,
+    undecided: bool,
+    submodule_unknown: bool,
+    untracked: u64,
+    ignored: u64,
+    evidence: Vec<WorktreeEvidence>,
+}
+
+/// Samples kept of each kind of evidence.
+const SAMPLES: u64 = 32;
+
+impl Counts {
+    fn add(&mut self, status: WorkStatus) {
+        let mut tracked = 0;
+        for entry in status.entries {
+            match entry.worktree {
+                State::Untracked => {
+                    self.untracked += 1;
+                    if self.untracked <= SAMPLES {
+                        let path = entry.path;
+                        self.evidence.push(WorktreeEvidence::Untracked { path });
+                    }
+                }
+                State::Ignored => {
+                    self.ignored += 1;
+                    if self.ignored <= SAMPLES {
+                        let path = entry.path;
+                        self.evidence.push(WorktreeEvidence::Ignored { path });
+                    }
+                }
+                _ => {
+                    let (Some(index), Some(worktree)) =
+                        (kind_of(&entry.index), kind_of(&entry.worktree))
+                    else {
+                        self.undecided = true;
+                        self.staged_dirty |= kind_of(&entry.index)
+                            .is_some_and(|kind| kind != StatusKind::Unmodified);
+                        self.tracked_dirty |= self.staged_dirty;
+                        continue;
+                    };
+                    self.staged_dirty |= index != StatusKind::Unmodified;
+                    self.tracked_dirty = true;
+                    tracked += 1;
+                    if tracked <= SAMPLES {
+                        self.evidence.push(WorktreeEvidence::TrackedDirty {
+                            path: entry.path,
+                            index,
+                            worktree,
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+const fn kind_of(state: &State) -> Option<StatusKind> {
+    Some(match state {
+        State::Unmodified => StatusKind::Unmodified,
+        State::Added => StatusKind::Added,
+        State::Modified => StatusKind::Modified,
+        State::Deleted => StatusKind::Deleted,
+        State::TypeChanged => StatusKind::TypeChanged,
+        State::Unmerged(_) => StatusKind::Unmerged,
+        _ => return None,
+    })
 }
 
 impl Repository {
     /// Classify the worktree without launching Git.
     ///
-    /// Bare repositories return [`WorktreeSafetyLevel::Unknown`]. Tracked
-    /// status is reused from [`Self::status`]; untracked and ignored paths are
-    /// counted from a symlink-free walk that honors `.gitignore` and
-    /// `$GIT_DIR/info/exclude`.
+    /// Bare repositories return [`WorktreeSafetyLevel::Unknown`], and so does
+    /// a work tree with a path that cannot be decided. Untracked and ignored
+    /// paths are counted as `git status --ignored` lists them.
     pub fn worktree_safety(&self) -> Result<WorktreeSafety> {
         let kind = worktree_kind(self);
-        let Some(root) = self.work_dir() else {
-            return Ok(WorktreeSafety::from_parts(
-                kind,
-                false,
-                false,
-                0,
-                0,
-                false,
-                Vec::new(),
-            ));
+        let mut counts = Counts::default();
+        if self.work_dir().is_none() {
+            return Ok(WorktreeSafety::from_parts(kind, counts));
+        }
+        let options = StatusOptions {
+            ignored: true,
+            ..StatusOptions::default()
         };
-        let status = self.status()?;
-        let mut staged_dirty = false;
-        let mut tracked_dirty = false;
-        let mut evidence = Vec::new();
-        for entry in &status {
-            let staged = entry.index != StatusKind::Unmodified;
-            let dirty = staged || entry.worktree != StatusKind::Unmodified;
-            staged_dirty |= staged;
-            tracked_dirty |= dirty;
-            if dirty && evidence.len() < 32 {
-                evidence.push(WorktreeEvidence::TrackedDirty {
-                    path: entry.path.clone(),
-                    index: entry.index,
-                    worktree: entry.worktree,
-                });
-            }
-        }
-        let index = self.index_shared()?;
-        let mut submodule_unknown = false;
-        let mut indexed = BTreeSet::new();
-        for entry in index.entries() {
-            indexed.insert(entry.path.clone());
+        counts.add(self.work_status(&options, &mut StatusCache::default())?);
+        for entry in self.index_or_empty()?.entries() {
             if entry.mode & 0o170_000 == 0o160_000 {
-                submodule_unknown = true;
-                evidence.push(WorktreeEvidence::Submodule {
+                counts.submodule_unknown = true;
+                counts.evidence.push(WorktreeEvidence::Submodule {
                     path: entry.path.clone(),
                 });
             }
         }
-        let mut ignore = IgnoreStack::default();
-        if let Ok(text) = fs::read_to_string(self.git_dir().join("info").join("exclude")) {
-            ignore.push_file("", &text);
-        }
-        let counts = count_untracked(root, &indexed, &ignore, self.limits().max_index_entries)?;
-        evidence.extend(
-            counts
-                .untracked_samples
-                .into_iter()
-                .map(|path| WorktreeEvidence::Untracked { path }),
-        );
-        evidence.extend(
-            counts
-                .ignored_samples
-                .into_iter()
-                .map(|path| WorktreeEvidence::Ignored { path }),
-        );
-        Ok(WorktreeSafety::from_parts(
-            kind,
-            tracked_dirty,
-            staged_dirty,
-            counts.untracked,
-            counts.ignored,
-            submodule_unknown,
-            evidence,
-        ))
+        Ok(WorktreeSafety::from_parts(kind, counts))
     }
 }
 
+/// A submodule also has a `.git` file; only a linked work tree has a common
+/// folder elsewhere.
 fn worktree_kind(repository: &Repository) -> WorktreeKind {
     let Some(work_dir) = repository.work_dir() else {
         return WorktreeKind::Bare;
     };
-    if work_dir.join(".git").is_file() {
+    if work_dir.join(".git").is_file() && repository.git_dir() != repository.common_dir() {
         WorktreeKind::Linked
     } else {
         WorktreeKind::Primary
@@ -209,6 +224,6 @@ impl WorktreeSafety {
     /// Unknown safety used when the caller cannot open the repository.
     #[must_use]
     pub fn unknown() -> Self {
-        Self::from_parts(WorktreeKind::Bare, false, false, 0, 0, false, Vec::new())
+        Self::from_parts(WorktreeKind::Bare, Counts::default())
     }
 }

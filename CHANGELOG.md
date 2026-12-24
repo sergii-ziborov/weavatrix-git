@@ -2,6 +2,26 @@
 
 All notable changes are documented here.
 
+## Unreleased
+
+Needs a 0.4.0 release: new public items, and `status()` now answers as git does.
+
+- Add `Repository::work_status()`: the rows of `git status --porcelain=v1`,
+  with untracked and ignored paths, line-end rules, stat data of the index, a
+  parallel scan and a caller-kept `StatusCache`.
+- Add `diff_staged`, `diff_unstaged`, `diff_work`, `diff_blobs`, `branches`,
+  `ahead_behind`, `mark`, `open_with_options` and `SystemConfig`.
+- Fix `status()`: `core.autocrlf` and attributes are honoured, unchanged files
+  are no longer read, a conflict is one row, and intent-to-add shows as added.
+  A path that cannot be decided is an error.
+- Fix `worktree_safety()`: empty and ignored-only folders no longer count as
+  untracked, an untracked folder counts once, a submodule is not `Linked`, and
+  `info/exclude` is read in linked work trees.
+- Ignore rules follow git's wildmatch and `core.excludesFile`.
+- Read the config files with includes, honour `core.worktree`, verify the
+  index checksum, find packs that appear after opening, and no longer fail when
+  a ref name is also a folder.
+
 ## 0.3.4 - 2026-09-02
 
 - Raise the optional `mcp` feature's `mcport` floor from 0.3.0 to 0.5.0. A

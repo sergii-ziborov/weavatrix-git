@@ -1,0 +1,150 @@
+//! One index entry in versions 2, 3 and 4.
+
+use super::{EntryStat, IndexEntry};
+use crate::{HashKind, ObjectId, Result, error::invalid};
+
+pub(super) fn parse_entry(
+    data: &[u8],
+    cursor: &mut usize,
+    end: usize,
+    version: u32,
+    hash: HashKind,
+    previous_path: &[u8],
+) -> Result<(IndexEntry, EntryStat)> {
+    let start = *cursor;
+    let fixed = 40_usize
+        .checked_add(hash.bytes())
+        .and_then(|value| value.checked_add(2))
+        .ok_or_else(|| invalid("index entry length overflow"))?;
+    if start.saturating_add(fixed) > end {
+        return Err(invalid("truncated index entry"));
+    }
+    let ctime_seconds = read_u32(data, start)?;
+    let mtime_seconds = read_u32(data, start + 8)?;
+    let mode = read_u32(data, start + 24)?;
+    let size = read_u32(data, start + 36)?;
+    let oid_start = start + 40;
+    let id = ObjectId::from_bytes(
+        data.get(oid_start..oid_start + hash.bytes())
+            .ok_or_else(|| invalid("truncated index object id"))?,
+    )?;
+    *cursor = oid_start + hash.bytes();
+    let flags = read_u16(data, *cursor)?;
+    *cursor += 2;
+    let extended = flags & 0x4000 != 0;
+    if version == 2 && extended {
+        return Err(invalid("index v2 entry has extended flags"));
+    }
+    let extended_flags = if extended {
+        let value = read_u16(data, *cursor)?;
+        *cursor += 2;
+        if value & 0x1fff != 0 {
+            return Err(invalid("index entry has reserved extended flags"));
+        }
+        value
+    } else {
+        0
+    };
+    let path = if version == 4 {
+        parse_v4_path(data, cursor, end, previous_path)?
+    } else {
+        let path = take_path(data, cursor, end)?;
+        let entry_len = cursor
+            .checked_sub(start)
+            .ok_or_else(|| invalid("index entry cursor underflow"))?;
+        *cursor = start
+            .checked_add(entry_len.div_ceil(8) * 8)
+            .ok_or_else(|| invalid("index entry padding overflow"))?;
+        path
+    };
+    validate_path(&path)?;
+    let times = EntryStat {
+        ctime_nanos: read_u32(data, start + 4)?,
+        mtime_nanos: read_u32(data, start + 12)?,
+    };
+    let entry = IndexEntry {
+        ctime_seconds,
+        mtime_seconds,
+        mode,
+        size,
+        id,
+        stage: u8::try_from((flags >> 12) & 3).expect("two bits fit u8"),
+        assume_valid: flags & 0x8000 != 0,
+        skip_worktree: extended_flags & 0x4000 != 0,
+        intent_to_add: extended_flags & 0x2000 != 0,
+        path,
+    };
+    Ok((entry, times))
+}
+
+fn parse_v4_path(data: &[u8], cursor: &mut usize, end: usize, previous: &[u8]) -> Result<Vec<u8>> {
+    let remove = variable_width(data, cursor, end)?;
+    if remove > previous.len() {
+        return Err(invalid("index v4 path prefix is out of bounds"));
+    }
+    let suffix = take_path(data, cursor, end)?;
+    let mut path = previous[..previous.len() - remove].to_vec();
+    path.extend(suffix);
+    Ok(path)
+}
+
+fn variable_width(data: &[u8], cursor: &mut usize, end: usize) -> Result<usize> {
+    let mut byte = take(data, cursor, end)?;
+    let mut value = usize::from(byte & 0x7f);
+    while byte & 0x80 != 0 {
+        byte = take(data, cursor, end)?;
+        value = value
+            .checked_add(1)
+            .and_then(|value| value.checked_shl(7))
+            .and_then(|value| value.checked_add(usize::from(byte & 0x7f)))
+            .ok_or_else(|| invalid("index v4 path prefix overflow"))?;
+    }
+    Ok(value)
+}
+
+fn take_path(data: &[u8], cursor: &mut usize, end: usize) -> Result<Vec<u8>> {
+    let nul = data
+        .get(*cursor..end)
+        .and_then(|bytes| bytes.iter().position(|byte| *byte == 0))
+        .map(|offset| *cursor + offset)
+        .ok_or_else(|| invalid("index path has no terminator"))?;
+    let path = data[*cursor..nul].to_vec();
+    *cursor = nul + 1;
+    Ok(path)
+}
+
+fn validate_path(path: &[u8]) -> Result<()> {
+    if path.is_empty() || path.first() == Some(&b'/') || path.last() == Some(&b'/') {
+        return Err(invalid("invalid index path"));
+    }
+    if path
+        .split(|byte| *byte == b'/')
+        .any(|part| matches!(part, b"." | b".." | b".git"))
+    {
+        return Err(invalid("unsafe index path component"));
+    }
+    Ok(())
+}
+
+fn take(data: &[u8], cursor: &mut usize, end: usize) -> Result<u8> {
+    if *cursor >= end {
+        return Err(invalid("truncated index data"));
+    }
+    let value = data[*cursor];
+    *cursor += 1;
+    Ok(value)
+}
+
+fn read_u16(input: &[u8], offset: usize) -> Result<u16> {
+    let bytes = input
+        .get(offset..offset + 2)
+        .ok_or_else(|| invalid("truncated index integer"))?;
+    Ok(u16::from_be_bytes(bytes.try_into().expect("two bytes")))
+}
+
+pub(super) fn read_u32(input: &[u8], offset: usize) -> Result<u32> {
+    let bytes = input
+        .get(offset..offset + 4)
+        .ok_or_else(|| invalid("truncated index integer"))?;
+    Ok(u32::from_be_bytes(bytes.try_into().expect("four bytes")))
+}

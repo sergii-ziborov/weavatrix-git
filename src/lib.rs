@@ -3,20 +3,33 @@
 //! The Rust library, CLI, and optional MCP/npm server all parse repository
 //! storage directly. They never launch Git, execute hooks, contact remotes,
 //! check out files, or mutate a repository. There is no write API.
+//!
+//! Work-tree status, line diffs and branches are described in
+//! `docs/worktree.md`.
 
 mod acceleration;
+mod ahead_behind;
+mod attributes;
 mod backend;
 mod bitmap;
+mod branches;
 mod cache;
 mod commit_graph;
+mod config;
 mod diff;
+mod eol;
 mod error;
-mod gitignore;
+mod file_diff;
+mod glob;
+mod hash;
 mod history;
+mod ignore;
 mod index;
 mod inflate;
 mod layout;
+mod line_diff;
 mod loose;
+mod mark;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 mod midx;
@@ -34,24 +47,35 @@ mod snapshot;
 mod status;
 mod store;
 mod tree;
+mod undecided;
+mod work_rules;
 mod worktree_safety;
-mod worktree_walk;
 
+pub use ahead_behind::Tracking;
 pub use backend::{MemoryObjectBackend, ObjectBackend};
+pub use branches::{Branch, BranchKind, BranchOptions, Upstream};
 pub use commit_graph::PathBloom;
+pub use config::SystemConfig;
 pub use diff::{ChangeKind, TreeChange};
 pub use error::{GitError, Result};
+pub use file_diff::{DiffBody, DiffFile, FileDiff};
 pub use history::{HistoryOptions, HistoryRecord};
 pub use index::{Index, IndexEntry};
+pub use line_diff::{DiffLine, Hunk, LineDiffOptions, LineEnd, LineKind};
+pub use mark::{MarkScope, RepoMark};
 pub use object::{Commit, CommitMetadata, Object, ObjectKind, Signature, Tag};
 pub use oid::{HashKind, ObjectId};
 pub use reflog::ReflogEntry;
 pub use refs::{Head, Reference};
-pub use repository::{Limits, Repository};
+pub use repository::{Limits, OpenOptions, Repository};
 pub use repository_set::{RepositoryHistory, RepositoryId, RepositorySet, SharedCommit};
 pub use repository_set_query::{RepositoryChangeSet, RepositorySnapshot, RepositoryTimelineEntry};
 pub use revwalk::RevWalk;
 pub use snapshot::{CommitSnapshot, SnapshotEntry};
-pub use status::{StatusEntry, StatusKind};
+pub use status::{
+    Conflict, PathStatus, State, StatusCache, StatusEntry, StatusKind, StatusOptions, Untracked,
+    WorkStatus,
+};
 pub use tree::{EntryKind, Tree, TreeEntry};
+pub use undecided::Undecided;
 pub use worktree_safety::{WorktreeEvidence, WorktreeKind, WorktreeSafety, WorktreeSafetyLevel};

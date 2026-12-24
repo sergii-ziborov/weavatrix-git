@@ -1,4 +1,7 @@
 mod graph_history;
+mod options;
+
+pub use options::{Limits, OpenOptions};
 
 use std::{
     path::{Path, PathBuf},
@@ -7,7 +10,7 @@ use std::{
 
 use crate::{
     Commit, CommitMetadata, GitError, HashKind, Head, HistoryOptions, HistoryRecord, Object,
-    ObjectId, ObjectKind, Reference, Result, Tag, Tree, TreeChange,
+    ObjectId, ObjectKind, Reference, Result, SystemConfig, Tag, Tree, TreeChange,
     commit_graph::CommitGraph,
     diff,
     error::invalid,
@@ -15,41 +18,6 @@ use crate::{
     refs::{self, RefTarget},
     store::ObjectStore,
 };
-
-#[derive(Clone, Copy, Debug)]
-pub struct Limits {
-    pub max_object_bytes: usize,
-    pub max_delta_depth: usize,
-    pub max_ref_depth: usize,
-    pub max_tree_depth: usize,
-    pub max_tree_entries: usize,
-    pub max_history_commits: usize,
-    pub max_parents: usize,
-    pub object_cache_bytes: usize,
-    pub delta_cache_bytes: usize,
-    pub max_bitmap_objects: usize,
-    pub max_reflog_entries: usize,
-    pub max_index_entries: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self {
-            max_object_bytes: 512 * 1024 * 1024,
-            max_delta_depth: 64,
-            max_ref_depth: 16,
-            max_tree_depth: 256,
-            max_tree_entries: 5_000_000,
-            max_history_commits: 1_000_000,
-            max_parents: 256,
-            object_cache_bytes: 32 * 1024 * 1024,
-            delta_cache_bytes: 16 * 1024 * 1024,
-            max_bitmap_objects: 10_000_000,
-            max_reflog_entries: 1_000_000,
-            max_index_entries: 10_000_000,
-        }
-    }
-}
 
 pub struct Repository {
     work_dir: Option<PathBuf>,
@@ -61,7 +29,9 @@ pub struct Repository {
     pub(crate) store: ObjectStore,
     pub(crate) backends: Vec<Arc<dyn crate::ObjectBackend>>,
     pub(crate) index_cache: Mutex<Option<index::CachedIndex>>,
+    pub(crate) system_config: SystemConfig,
 }
+
 impl Repository {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::open_with_limits(path, Limits::default())
@@ -78,7 +48,11 @@ impl Repository {
     ) -> Result<Self> {
         let (work_dir, git_dir) = layout::discover(path.as_ref())?;
         let common_dir = layout::common_dir(&git_dir)?;
-        let hash = layout::hash_kind(&common_dir)?;
+        let shape = layout::shape(&git_dir, &common_dir)?;
+        let hash = shape.hash;
+        let work_dir = shape
+            .work_tree
+            .map_or(work_dir, |tree| tree.canonicalize().ok());
         let graph = CommitGraph::open(&common_dir, hash)?;
         let store = ObjectStore::open(
             common_dir.join("objects"),
@@ -96,7 +70,14 @@ impl Repository {
             store,
             backends,
             index_cache: Mutex::new(None),
+            system_config: SystemConfig::Detect,
         })
+    }
+
+    pub fn open_with_options(path: impl AsRef<Path>, options: OpenOptions) -> Result<Self> {
+        let mut repository = Self::open_with_limits(path, options.limits)?;
+        repository.system_config = options.system_config;
+        Ok(repository)
     }
 
     #[must_use]

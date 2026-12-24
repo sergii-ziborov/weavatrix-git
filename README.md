@@ -18,9 +18,8 @@ surface.
 
 On the checked-in exact-parity benchmark, 1,000 warm history entries took
 **0.355 ms** with Weavatrix, **0.884 ms** with `gix`, and **1.552 ms** with
-`libgit2`. Across eight repositories, Weavatrix won all five measured p50
-contracts. These are engine measurements from release builds; the MCP
-transport is deliberately not hidden inside the claim.
+`libgit2`, and Weavatrix won all five p50 contracts across eight repositories
+(release builds, engine only, without MCP transport).
 
 ## Run the MCP server
 
@@ -111,8 +110,9 @@ application reuse Git intelligence without importing a larger product.
 | Commit acceleration | monolithic and split commit-graph chains |
 | Path acceleration | changed-path Bloom filters v1/v2 |
 | Reachability | pack and MIDX EWAH bitmaps with RIDX ordering |
-| Index | DIRC v2/v3/v4, auto-refreshing shared snapshots |
-| Queries | typed reads, lazy revwalk, history, tracked status, worktree safety, tree diff |
+| Index | DIRC v2/v3/v4 with checksum, auto-refreshing shared snapshots |
+| Queries | typed reads, lazy revwalk, history, tree and line diff, branches, ahead/behind |
+| Work tree | status with untracked and ignored paths, worktree safety ([guide](docs/worktree.md)) |
 | Immutable views | canonical commit snapshots with path, mode, and object evidence |
 | Scale-out | parallel open, revision-aware timelines, change sets, correlation |
 | Extension | ordered, thread-safe, read-only custom ODB backends |
@@ -191,7 +191,7 @@ weavatrix-git [-C repository] diff <old-commit> <new-commit>
 Repository
   +-- refs + reflog
   +-- commit-graph chain + changed-path Bloom
-  +-- index -> tracked status
+  +-- index + work tree -> status, line diff
   +-- custom ODB backends
   +-- object directories + alternates
         +-- loose object -> bounded zlib
@@ -224,13 +224,12 @@ library into the optional MCP adapter. It has no baseline or exceptions.
 
 The suite creates real Git repositories and verifies:
 
-- loose and aggressively packed OFS/REF delta objects;
-- SHA-1 and SHA-256 repositories;
+- loose and aggressively packed OFS/REF delta objects, SHA-1 and SHA-256;
 - bare and linked-worktree layouts;
 - classic MIDX lookup;
 - multi-layer split commit-graphs and changed-path Bloom answers;
 - pack and MIDX bitmap reachability against `git rev-list --objects`;
-- index v2 and v4, reflog order, revwalk hide/reset, and tracked status;
+- index v2/v4, reflog, revwalk; status, line diff, branches and ignore rules;
 - deterministic parallel and cross-repository results;
 - immutable revision snapshots, merged timelines, and batch change sets;
 - hostile format and configured-limit failures.

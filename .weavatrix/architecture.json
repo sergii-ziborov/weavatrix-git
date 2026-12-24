@@ -7,7 +7,7 @@
     {
       "id": "model",
       "name": "Typed Git evidence and validation",
-      "paths": ["src/error.rs", "src/object.rs", "src/oid.rs"]
+      "paths": ["src/error.rs", "src/object.rs", "src/oid.rs", "src/undecided.rs"]
     },
     {
       "id": "storage",
@@ -18,28 +18,41 @@
         "src/bitmap.rs",
         "src/cache.rs",
         "src/commit_graph",
-        "src/index.rs",
+        "src/config",
+        "src/hash",
+        "src/index",
         "src/inflate",
         "src/layout.rs",
         "src/loose.rs",
         "src/midx.rs",
         "src/pack",
-        "src/store.rs"
+        "src/store"
       ]
     },
     {
       "id": "repository",
       "name": "Single-repository evidence queries",
       "paths": [
+        "src/ahead_behind.rs",
+        "src/attributes",
+        "src/branches.rs",
         "src/diff.rs",
+        "src/eol.rs",
+        "src/file_diff",
+        "src/glob.rs",
         "src/history.rs",
+        "src/ignore",
+        "src/line_diff",
+        "src/mark.rs",
         "src/reflog.rs",
         "src/refs.rs",
         "src/repository",
         "src/revwalk.rs",
         "src/snapshot.rs",
-        "src/status.rs",
-        "src/tree.rs"
+        "src/status",
+        "src/tree.rs",
+        "src/work_rules.rs",
+        "src/worktree_safety.rs"
       ]
     },
     {
