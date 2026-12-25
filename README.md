@@ -2,7 +2,7 @@
 
 <img src="https://weavatrix.com/assets/weavatrix-mark.png" alt="Weavatrix" width="64" height="64">
 
-[![CI](https://github.com/Weavatrix/weavatrix-git/actions/workflows/ci.yml/badge.svg)](https://github.com/Weavatrix/weavatrix-git/actions/workflows/ci.yml)
+[![CI](https://github.com/sergii-ziborov/weavatrix-git/actions/workflows/ci.yml/badge.svg)](https://github.com/sergii-ziborov/weavatrix-git/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/weavatrix-git.svg)](https://crates.io/crates/weavatrix-git)
 [![npm](https://img.shields.io/npm/v/weavatrix-git.svg)](https://www.npmjs.com/package/weavatrix-git)
 [![docs.rs](https://docs.rs/weavatrix-git/badge.svg)](https://docs.rs/weavatrix-git)

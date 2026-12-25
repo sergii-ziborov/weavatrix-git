@@ -7,7 +7,7 @@ description = "Read-only Git evidence: library, CLI, and optional MCP server. Ne
 license = "MIT"
 authors = ["Sergii Ziborov <sergii.ziborov@gmail.com>"]
 homepage = "https://weavatrix.com"
-repository = "https://github.com/Weavatrix/weavatrix-git"
+repository = "https://github.com/sergii-ziborov/weavatrix-git"
 documentation = "https://docs.rs/weavatrix-git"
 readme = "README.md"
 keywords = ["git", "repository", "history", "static-analysis", "vcs"]
@@ -19,6 +19,9 @@ exclude = [
     "tools/competitor-bench/**",
     "vendor/**",
 ]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dependencies]
 mcport = { version = "0.5.0", optional = true }

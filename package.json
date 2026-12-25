@@ -2,7 +2,7 @@
   "name": "weavatrix-git",
   "version": "0.4.0",
   "description": "Bounded, read-only Git MCP server for AI coding agents: status, diffs, branches and history.",
-  "mcpName": "io.github.Weavatrix/weavatrix-git",
+  "mcpName": "io.github.sergii-ziborov/weavatrix-git",
   "bin": {
     "weavatrix-git-mcp": "npm/bin.js"
   },
@@ -24,10 +24,10 @@
   "homepage": "https://weavatrix.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Weavatrix/weavatrix-git.git"
+    "url": "git+https://github.com/sergii-ziborov/weavatrix-git.git"
   },
   "bugs": {
-    "url": "https://github.com/Weavatrix/weavatrix-git/issues"
+    "url": "https://github.com/sergii-ziborov/weavatrix-git/issues"
   },
   "keywords": [
     "mcp",

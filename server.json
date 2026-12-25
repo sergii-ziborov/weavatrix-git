@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.Weavatrix/weavatrix-git",
+  "name": "io.github.sergii-ziborov/weavatrix-git",
   "title": "Weavatrix Git",
   "description": "Read-only Git evidence for AI coding agents: status, diffs, branches and history.",
   "repository": {

@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const test = require('node:test');
 const packageJson = require('../package.json');
 const serverJson = require('../server.json');
@@ -8,11 +10,31 @@ const { resolveBinary, targetFor } = require('./bin');
 
 test('package and MCP identities stay aligned', () => {
   assert.equal(packageJson.name, 'weavatrix-git');
-  assert.equal(packageJson.mcpName, 'io.github.Weavatrix/weavatrix-git');
+  assert.equal(packageJson.mcpName, 'io.github.sergii-ziborov/weavatrix-git');
   assert.equal(serverJson.name, packageJson.mcpName);
   assert.equal(serverJson.version, packageJson.version);
   assert.equal(serverJson.packages[0].identifier, packageJson.name);
   assert.equal(serverJson.packages[0].version, packageJson.version);
+});
+
+// npm provenance and the MCP Registry both refuse a name or link that is not
+// the repository which runs the publish workflow.
+test('every manifest names the same repository', () => {
+  const slug = 'sergii-ziborov/weavatrix-git';
+  const url = `https://github.com/${slug}`;
+  const read = (path) => readFileSync(join(__dirname, '..', path), 'utf8');
+
+  assert.equal(packageJson.mcpName, `io.github.${slug}`);
+  assert.equal(packageJson.repository.url, `git+${url}.git`);
+  assert.equal(packageJson.bugs.url, `${url}/issues`);
+  assert.equal(serverJson.repository.url, url);
+  assert.match(read('Cargo.toml'), new RegExp(`^repository = "${url}"\\r?$`, 'm'));
+  assert.ok(read('README.md').includes(`${url}/actions/workflows/ci.yml`));
+
+  const workflow = read('.github/workflows/publish-mcp.yml');
+  assert.ok(workflow.includes(`[[ "$GITHUB_REPOSITORY" == "${slug}" ]]`));
+  assert.ok(workflow.includes(`[[ "$MCP_NAME" == "io.github.${slug}" ]]`));
+  assert.ok(workflow.includes(`search=io.github.${slug.replace('/', '%2F')}"`));
 });
 
 test('native target selection covers the five published platforms', () => {

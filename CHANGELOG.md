@@ -6,6 +6,9 @@ All notable changes are documented here.
 
 New public items, and `status()` now answers as git does.
 
+- The repository is `sergii-ziborov/weavatrix-git`. The MCP server name is now
+  `io.github.sergii-ziborov/weavatrix-git`; it was
+  `io.github.Weavatrix/weavatrix-git`.
 - MCP: new read-only tools `git_branches` (upstream, ahead and behind) and
   `git_file_diff` (hunks of one file: HEAD to work file, HEAD to index or index
   to work file). Output is paged and capped, and a cut is said. Ignored files

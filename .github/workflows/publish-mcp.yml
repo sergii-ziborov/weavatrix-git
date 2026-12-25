@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REPOSITORY" == "Weavatrix/weavatrix-git" ]]
+          [[ "$GITHUB_REPOSITORY" == "sergii-ziborov/weavatrix-git" ]]
 
           PACKAGE_NAME="$(node -p "require('./package.json').name")"
           VERSION="$(node -p "require('./package.json').version")"
@@ -39,7 +39,7 @@ jobs:
           DESCRIPTION_LENGTH="$(node -p "Array.from(require('./server.json').description).length")"
 
           [[ "$PACKAGE_NAME" == "weavatrix-git" ]]
-          [[ "$MCP_NAME" == "io.github.Weavatrix/weavatrix-git" ]]
+          [[ "$MCP_NAME" == "io.github.sergii-ziborov/weavatrix-git" ]]
           [[ "$LICENSE" == "MIT" ]]
           [[ "$SERVER_NAME" == "$MCP_NAME" ]]
           [[ "$SERVER_VERSION" == "$VERSION" ]]
@@ -70,7 +70,7 @@ jobs:
           set -euo pipefail
           SERVER_NAME="$(node -p "require('./server.json').name")"
           VERSION="$(node -p "require('./server.json').version")"
-          REGISTRY_URL="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.Weavatrix%2Fweavatrix-git"
+          REGISTRY_URL="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.sergii-ziborov%2Fweavatrix-git"
           REGISTRY_RESPONSE="$(curl --fail --silent --show-error "$REGISTRY_URL")"
 
           if jq --exit-status --arg name "$SERVER_NAME" --arg version "$VERSION" \

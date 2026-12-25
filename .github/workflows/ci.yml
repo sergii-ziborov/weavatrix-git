@@ -44,7 +44,7 @@ jobs:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
       - run: >-
-          cargo llvm-cov --workspace --fail-under-lines 85
+          cargo llvm-cov --workspace --all-features --fail-under-lines 85
           --ignore-filename-regex 'src[/\\]bin[/\\]'
 
   audit:
