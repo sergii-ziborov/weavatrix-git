@@ -33,6 +33,13 @@ let mark = repository.mark(MarkScope::GitAndWorkFiles)?;
   `autocrlf` is often set only in git's *system* file. It is found from the
   `git` in `PATH`; a program that knows it should pass
   `SystemConfig::File` with the output of `git var GIT_CONFIG_SYSTEM`.
+- The system *attributes* file is the one of the git installation
+  (`/etc/gitattributes`, or `etc/gitattributes` below git's folder), wherever
+  the system config is. `SystemConfig::None` reads neither.
+- `:(optional)` before `core.attributesFile` or `core.excludesFile` is read as
+  git does: if the file is not there, the key is unset.
+- git refuses a repository of another user unless `safe.directory` names it.
+  Nothing here looks at the owner.
 - A row is `Undecided` where the engine cannot answer as git would: a checked
   out submodule, a clean or process filter, `ident`,
   `working-tree-encoding`, a setting that could not be read, a file over

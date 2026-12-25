@@ -54,6 +54,7 @@ mod select;
 mod session;
 mod stage;
 mod trees;
+mod views;
 mod work_file;
 
 use std::{

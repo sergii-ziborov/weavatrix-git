@@ -10,7 +10,7 @@ use std::{
 use crate::{
     GitError, Index, ObjectId, Repository, Result, Undecided,
     attributes::{Attributes, Value},
-    config::{self, Config, SystemConfig, Where},
+    config::{self, Config, Where},
     eol::{self, Action},
     ignore::{self, Chain, Rules},
 };
@@ -77,7 +77,11 @@ impl<'a> WorkRules<'a> {
             git_dir: repo.git_dir(),
             branch,
         };
-        let config = Config::load(&repo.system_config, repo.common_dir(), context)?;
+        let mut config = Config::load(&repo.system_config, repo.common_dir(), context)?;
+        let (system_attributes, found) = config::system_attributes(&repo.system_config);
+        if !found {
+            config.cannot_tell("the system attributes file was not found");
+        }
         let flag = |key: &str, fallback: bool| config.flag(key).unwrap_or(fallback);
         let ignore_case = flag("core.ignorecase", false);
         let autocrlf = match config.get("core.autocrlf") {
@@ -88,7 +92,7 @@ impl<'a> WorkRules<'a> {
         let attributes = Attributes::load(
             &root,
             repo.common_dir(),
-            &attribute_files(repo, &root, &config),
+            &attribute_files(system_attributes, &root, &config),
             ignore_case,
             copy,
         );
@@ -130,10 +134,15 @@ impl<'a> WorkRules<'a> {
         if *found.get("ident") == Value::Set {
             return Conversion::Blocked(Undecided::Ident);
         }
-        if let Value::Text(name) = found.get("working-tree-encoding")
-            && !name.eq_ignore_ascii_case("utf-8")
-        {
-            return Conversion::Blocked(Undecided::Encoding(name.clone()));
+        let encoding = match found.get("working-tree-encoding") {
+            Value::Text(name) if !name.eq_ignore_ascii_case("utf-8") => Some(name.as_str()),
+            // git stops here: "true/false are no valid working-tree-encodings".
+            // `-working-tree-encoding` reads as an empty name to it, so as none.
+            Value::Set => Some("true"),
+            _ => None,
+        };
+        if let Some(name) = encoding {
+            return Conversion::Blocked(Undecided::Encoding(name.to_owned()));
         }
         eol::action(&found, self.autocrlf).map_or(Conversion::Unknown, Conversion::Known)
     }
@@ -167,15 +176,9 @@ impl<'a> WorkRules<'a> {
     }
 }
 
-fn attribute_files(repo: &Repository, root: &Path, config: &Config) -> Vec<PathBuf> {
-    let system = match &repo.system_config {
-        SystemConfig::None => None,
-        other => config::system_file(other)
-            .0
-            .and_then(|path| path.parent().map(|dir| dir.join("gitattributes"))),
-    };
-    let user = config
-        .get("core.attributesfile")
+/// The system and user attribute files, lowest first.
+fn attribute_files(system: Option<PathBuf>, root: &Path, config: &Config) -> Vec<PathBuf> {
+    let user = config::path_setting(config, "core.attributesfile", root)
         .map(|path| root.join(config::expand(path)))
         .or_else(|| config::xdg_file("attributes"));
     system.into_iter().chain(user).collect()
@@ -184,8 +187,7 @@ fn attribute_files(repo: &Repository, root: &Path, config: &Config) -> Vec<PathB
 /// The user's ignore file, with `info/exclude` above it. git reads a relative
 /// path from the top of the work tree, whatever folder it was started in.
 fn ignore_base(repo: &Repository, root: &Path, config: &Config) -> Chain {
-    let user = config
-        .get("core.excludesfile")
+    let user = config::path_setting(config, "core.excludesfile", root)
         .map(|path| root.join(config::expand(path)))
         .or_else(|| config::xdg_file("ignore"));
     let info = repo.common_dir().join("info").join("exclude");

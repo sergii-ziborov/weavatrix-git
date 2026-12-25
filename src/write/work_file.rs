@@ -189,13 +189,6 @@ fn convert(
     mode: u32,
     held: Held,
 ) -> Outcome<(Vec<u8>, Option<String>)> {
-    if mode == 0o120_000 {
-        // A link kept as a plain file; git would convert its line ends.
-        if data.contains(&b'\r') {
-            return Err(Reason::SafeCrlf(path.to_vec()).into());
-        }
-        return Ok((data, None));
-    }
     let found = rules.attributes.of(path);
     if let Value::Text(name) = found.get("filter") {
         let required = format!("filter.{name}.required");
@@ -205,6 +198,17 @@ fn convert(
     }
     let conversion = rules.conversion(path);
     let undecided = |why: Undecided| WriteError::from(Reason::undecided(path, &why));
+    // A link kept as a plain file. git converts it like any file: its filter
+    // and `ident` run, and so would the line ends.
+    if mode == 0o120_000 {
+        if let Conversion::Blocked(why) = conversion {
+            return Err(undecided(why));
+        }
+        if data.contains(&b'\r') {
+            return Err(Reason::SafeCrlf(path.to_vec()).into());
+        }
+        return Ok((data, None));
+    }
     let index = held.index.map(|(_, id)| id);
     let stored = rules
         .stored(&data, &conversion, index)

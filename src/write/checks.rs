@@ -115,16 +115,14 @@ fn settings(rules: &WorkRules<'_>, purpose: Purpose, reasons: &mut Vec<Reason>) 
     if let Some(why) = config.missing() {
         reasons.push(Reason::ConfigIncomplete(why));
     }
-    // A path form that only git itself can expand.
-    let odd =
-        |path: &str| path.starts_with("%(") || (path.starts_with('~') && !path.starts_with("~/"));
     for (key, value) in config.below("include") {
-        if key.rsplit('.').next() == Some("path") && odd(value) {
+        if key.rsplit('.').next() == Some("path") && config::only_git_expands(value) {
             reasons.push(Reason::ConfigIncomplete(format!("{key} = {value}")));
         }
     }
     for key in ["core.attributesfile", "core.excludesfile"] {
-        if config.get(key).is_some_and(odd) {
+        let path = config::path_setting(config, key, &rules.root);
+        if path.is_some_and(config::only_git_expands) {
             reasons.push(Reason::ConfigIncomplete(key.to_owned()));
         }
     }

@@ -58,6 +58,18 @@ a folder, or the other way round, is git's as well unless both sides are named
 (`Reason::NameClash`). There is no amend, discard, branch switch, or
 staging by hunk. Unlike `git commit`, no automatic `gc` is started.
 
+A link kept as a plain file (`core.symlinks=false`) is git's too where a
+filter, `ident` or another encoding covers it. A `.gitattributes` that is
+deleted on disk is read by git from the index or from HEAD, depending on the
+command and on the order of the files. Where that changes what a chosen file is
+stored as, the call gives `Reason::SafeCrlf`, or the reason of the filter.
+
+The owner of a repository is not checked: `std` gives none on Windows, and no
+user id without `unsafe`. git refuses a repository of another user unless
+`safe.directory` names it; a `Writer` writes into it. In a repository you do not
+know, run one git command first, such as `git rev-parse --git-dir`, and stop if
+git does.
+
 `WriteError::RefMoved` and `Reason::Locked` mean that another program was at
 work: look again and retry. A lock is never removed here. Where `git gc` or
 `git pack-refs` moves a file away during a call, the work is done again as long

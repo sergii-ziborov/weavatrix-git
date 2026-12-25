@@ -26,11 +26,10 @@ pub(super) fn check(
     if let Some((key, _)) = configured.first() {
         reasons.push(Reason::Hook((*key).to_owned()));
     }
-    let folder = match rules.config.get("core.hookspath") {
+    let folder = match config::path_setting(&rules.config, "core.hookspath", &rules.root) {
         None => repo.common_dir().join("hooks"),
         Some(path) => {
-            let user = path.starts_with('~') && !path.starts_with("~/");
-            if path.is_empty() || user || path.starts_with("%(") {
+            if path.is_empty() || config::only_git_expands(path) {
                 return reasons.push(Reason::HooksPathUnclear);
             }
             // Relative to where hooks run: the top of the work tree.

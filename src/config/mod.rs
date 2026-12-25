@@ -8,7 +8,9 @@ use std::{env, path::Path};
 
 pub(crate) use include::Where;
 pub use locate::SystemConfig;
-pub(crate) use locate::{expand, system_file, xdg_file};
+#[cfg(feature = "write")]
+pub(crate) use locate::only_git_expands;
+pub(crate) use locate::{expand, path_setting, system_attributes, system_file, xdg_file};
 pub(crate) use parse::parse;
 
 use crate::Result;
@@ -90,6 +92,11 @@ impl Config {
             .iter()
             .filter(move |(name, _)| name.starts_with(prefix))
             .map(|(name, value)| (name.as_str(), value.as_deref().unwrap_or("true")))
+    }
+
+    /// Note something that decides an answer and could not be found.
+    pub(crate) fn cannot_tell(&mut self, why: &str) {
+        self.incomplete.get_or_insert_with(|| why.to_owned());
     }
 
     /// What could not be read, if anything.

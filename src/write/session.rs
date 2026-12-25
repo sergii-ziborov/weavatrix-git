@@ -10,6 +10,7 @@ use super::{
     refs,
     select::Finder,
     trees::Listing,
+    views,
     work_file::{self, Held, Seen, WorkFile, full_path},
 };
 use crate::{
@@ -158,6 +159,7 @@ impl Session<'_> {
             return Err(WriteError::Refused(reasons));
         }
         self.confirm_gone(&chosen)?;
+        views::check(self, &chosen, head)?;
         Ok(chosen)
     }
 

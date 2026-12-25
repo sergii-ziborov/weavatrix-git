@@ -25,6 +25,8 @@ Needs a 0.4.0 release: new public items, and `status()` now answers as git does.
 - Read trees with old file modes such as 100664 as git does. `TreeEntry::mode`
   is now always 100644 or 100755 for a file.
 - Ignore rules follow git's wildmatch and `core.excludesFile`.
+- Read `:(optional)` before a path setting and the system attributes file as
+  git does; `working-tree-encoding` without a name is undecided.
 - Read the config files with includes, honour `core.worktree`, verify the
   index checksum, find packs that appear after opening, survive a `git gc` that
   removes packs meanwhile, and no longer fail when a ref name is also a folder.
