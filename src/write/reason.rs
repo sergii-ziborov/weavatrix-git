@@ -55,7 +55,15 @@ pub enum Reason {
     /// Staged, and then changed again.
     PartlyStaged(Vec<u8>),
     UnsafeName(Vec<u8>),
+    /// A file where the index has a folder, or the other way round, or another
+    /// spelling of a name that is staged.
     NameClash(Vec<u8>),
+    /// Staged under a name that differs from HEAD's in letter case only. The
+    /// commit of this path alone would hold both names; commit all that is
+    /// staged instead.
+    CaseRename(Vec<u8>),
+    /// Chosen as a whole and by its hunks.
+    PickedTwice(Vec<u8>),
     TooLarge(Vec<u8>),
     /// `git update-index --assume-unchanged` hides changes of this path.
     AssumeUnchanged(Vec<u8>),
@@ -83,7 +91,8 @@ impl Reason {
                 | Self::IgnoredPath(_)
                 | Self::PartlyStaged(_)
                 | Self::UnsafeName(_)
-                | Self::NameClash(_)
+                | Self::CaseRename(_)
+                | Self::PickedTwice(_)
                 | Self::Changed(_)
                 // `git add` passes over such a path without a word.
                 | Self::AssumeUnchanged(_)
@@ -123,6 +132,8 @@ impl fmt::Display for Reason {
             Self::PartlyStaged(path) => about("staged and then changed again", path),
             Self::UnsafeName(path) => about("git does not allow this name", path),
             Self::NameClash(path) => about("the name clashes with another", path),
+            Self::CaseRename(path) => about("renamed in letter case only", path),
+            Self::PickedTwice(path) => about("chosen as a whole and by hunks", path),
             Self::TooLarge(path) => about("the file is too large", path),
             Self::AssumeUnchanged(path) => about("marked assume-unchanged", path),
             Self::Changed(path) => about("the file changed meanwhile", path),

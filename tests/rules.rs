@@ -6,7 +6,7 @@ use std::fs;
 
 use support::{Fixture, git_in};
 use weavatrix_git::{
-    OpenOptions, Repository, State, StatusCache, StatusOptions, SystemConfig, Untracked,
+    OpenOptions, Repository, State, StatusCache, StatusOptions, SystemConfig, Undecided, Untracked,
     WorktreeKind, WorktreeSafetyLevel,
 };
 
@@ -124,4 +124,79 @@ fn folders_count_once_and_empty_ones_not_at_all() {
     let safety = repo.open().worktree_safety().unwrap();
     assert_eq!((safety.untracked_count, safety.ignored_count), (1, 1));
     assert_eq!(safety.level, WorktreeSafetyLevel::HasUntracked);
+}
+
+/// The tests run in the folder of this crate, so a relative name that was read
+/// from the current folder would not be found.
+#[test]
+fn relative_user_files_start_at_the_top_of_the_work_tree() {
+    let repo = Fixture::new("true");
+    repo.write("a.keep", "x\r\n");
+    repo.write("a.txt", "x\r\n");
+    repo.commit_all();
+    repo.write("etc/my.ignore", "*.log\n");
+    repo.write("etc/my.attributes", "*.keep -text\n");
+    repo.git(&["config", "core.excludesFile", "etc/my.ignore"]);
+    repo.git(&["config", "core.attributesFile", "etc/my.attributes"]);
+    repo.write("x.log", "x");
+    // Written again, so that the content is looked at.
+    repo.write("a.keep", "x\r\n");
+    repo.write("a.txt", "x\r\n");
+    repo.assert_parity("relative names");
+    let status = repo.status(Untracked::No, false);
+    let changed: Vec<_> = status.entries.iter().map(|row| &row.path[..]).collect();
+    assert_eq!(changed, [b"a.keep"]);
+}
+
+#[test]
+fn attributes_from_a_tree_are_not_followed() {
+    let repo = Fixture::new("true");
+    repo.write(".gitattributes", "*.txt -text\n");
+    repo.write("a.txt", "x\n");
+    repo.commit_all();
+    repo.git(&["config", "attr.tree", "HEAD^{tree}"]);
+    repo.write("a.txt", "y\n");
+    let status = repo.status(Untracked::No, false);
+    let row = status.entries.iter().find(|row| row.path == b"a.txt");
+    let undecided = State::Undecided(Undecided::ConfigUnknown);
+    assert_eq!(row.unwrap().worktree, undecided);
+    let safety = repo.open().worktree_safety().unwrap();
+    assert_eq!(safety.level, WorktreeSafetyLevel::Unknown);
+}
+
+/// git lets a skip-worktree file count again once it is on disk.
+#[test]
+fn files_outside_a_sparse_checkout() {
+    for rule in [["--cone", "in"], ["--no-cone", "/in/"]] {
+        let repo = Fixture::new("false");
+        for name in [
+            "in/a",
+            "out/b",
+            "out/deep/c",
+            "out/deep/d",
+            "out/e",
+            "gone/f",
+        ] {
+            repo.write(name, "one\n");
+        }
+        repo.commit_all();
+        repo.git(&[&["sparse-checkout", "set"][..], &rule].concat());
+        repo.assert_parity("left out");
+        let level = |repo: &Fixture| repo.open().worktree_safety().unwrap().level;
+        assert_eq!(level(&repo), WorktreeSafetyLevel::Clean);
+
+        repo.write("out/b", "work the user would lose\n");
+        repo.write("out/deep/c", "one\n");
+        repo.write("out/e/now-a-folder", "x\n");
+        repo.assert_parity("on disk again");
+        assert_eq!(level(&repo), WorktreeSafetyLevel::DirtyTracked);
+
+        let expect = "sparse.expectFilesOutsideOfPatterns";
+        repo.git(&["config", expect, "true"]);
+        repo.assert_parity("expected there");
+        repo.git(&["config", "--unset", expect]);
+        repo.git(&["config", "core.sparseCheckout", "false"]);
+        repo.git(&["config", "--worktree", "core.sparseCheckout", "false"]);
+        repo.assert_parity("flags without a sparse checkout");
+    }
 }

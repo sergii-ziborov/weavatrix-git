@@ -184,7 +184,7 @@ fn content_that_is_not_what_was_asked_for() {
         &repo,
         &writer(&repo),
         &twice,
-        &[Reason::NameClash(bytes("file"))],
+        &[Reason::PickedTwice(bytes("file"))],
     );
     repo.git(&["add", "file"]);
     repo.write("file", "three\n");

@@ -98,6 +98,8 @@ fn started() -> Fixture {
     repo.write("first", "x\n");
     repo.commit_all();
     repo.git(&["config", "gc.auto", "0"]);
+    // Only the housekeeping below packs refs.
+    repo.git(&["config", "maintenance.auto", "false"]);
     repo
 }
 
@@ -113,24 +115,33 @@ fn three_of_our_writers() {
     check(&repo, &["a", "b", "c"], rounds);
 }
 
+/// Housekeeping moves refs and objects away under the writers.
+///
+/// A new tag before each packing keeps `packed-refs` growing. On Windows git
+/// takes a rewrite of the same size within the same second for the file it has
+/// read, and then moves the branch over a commit made just before, git's own
+/// too. That is not what is tested here.
+fn housekeeping(repo: &Fixture, over: &AtomicBool) {
+    for turn in 0.. {
+        if over.load(Ordering::Relaxed) {
+            break;
+        }
+        // Each may well find a lock and give up.
+        let git = |args: &[&str]| dated(&repo.path, args, now());
+        git(&["tag", &format!("before{turn}")]);
+        git(&["pack-refs", "--all", "--prune"]);
+        git(&["status", "--porcelain"]);
+        git(&["tag", &format!("between{turn}")]);
+        git(&["gc", "-q"]);
+    }
+}
+
 #[test]
 fn our_writer_beside_git() {
     let (repo, rounds) = (started(), rounds());
     let over = AtomicBool::new(false);
     std::thread::scope(|scope| {
-        let house = scope.spawn(|| {
-            // Housekeeping moves refs and objects away under the writers.
-            while !over.load(Ordering::Relaxed) {
-                for args in [
-                    &["pack-refs", "--all", "--prune"][..],
-                    &["status", "--porcelain"],
-                    &["gc", "-q"],
-                ] {
-                    // It may well find a lock and give up.
-                    dated(&repo.path, args, now());
-                }
-            }
-        });
+        let house = scope.spawn(|| housekeeping(&repo, &over));
         let ours = scope.spawn(|| worker(&repo, "ours", rounds, ours));
         let gits = scope.spawn(|| worker(&repo, "gits", rounds, gits));
         let ended = [ours.join(), gits.join()];

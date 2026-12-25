@@ -42,6 +42,11 @@ fn settings_that_only_git_can_follow() {
         ),
         ("core.sharedrepository", "group", Reason::SharedRepository),
         ("core.sparsecheckout", "true", Reason::SparseCheckout),
+        (
+            "attr.tree",
+            "HEAD",
+            Reason::ConfigIncomplete("attr.tree".into()),
+        ),
         ("core.hookspath", "", Reason::HooksPathUnclear),
         (
             "hook.lint.command",

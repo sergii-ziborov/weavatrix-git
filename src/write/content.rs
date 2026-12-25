@@ -1,6 +1,6 @@
 //! What a commit holds: its trees, new blobs, and the index that goes with it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::{
     index_file::{self, Change},
@@ -11,7 +11,7 @@ use super::{
     select,
     session::{Chosen, Session},
     stage::settle_and_encode,
-    trees::{self, Folder, Listing},
+    trees::{self, Folder, Listing, Stored},
 };
 use crate::{ObjectId, ObjectKind};
 
@@ -25,7 +25,8 @@ pub(super) struct Content {
 /// The tree is the index as it is.
 pub(super) fn staged(session: &Session<'_>) -> Outcome<Content> {
     let (mut index, _) = index_file::apply(session.index, Vec::new());
-    let tree = trees::build(session.repo, &trees::indexed(&index))?;
+    let known = session.index.known_trees(session.repo.hash_kind());
+    let tree = trees::build(session.repo, &trees::indexed(&index), &known)?;
     let mut stored = HashSet::new();
     tree.ids(&mut stored);
     let extension = tree.extension(&stored);
@@ -46,9 +47,9 @@ pub(super) fn only(
     parent_tree: Option<ObjectId>,
 ) -> Outcome<Content> {
     let repo = session.repo;
-    let mut stored = HashSet::new();
+    let mut held = Stored::new();
     let mut files = match parent_tree {
-        Some(tree) => trees::flatten(repo, tree, &mut stored)?,
+        Some(tree) => trees::flatten(repo, tree, &mut held)?,
         None => Listing::new(),
     };
     let paths = picks.iter().filter_map(|pick| match pick {
@@ -68,7 +69,7 @@ pub(super) fn only(
     for pick in picks {
         let Pick::Hunks(pick) = pick else { continue };
         if !seen.insert(pick.path.clone()) {
-            reasons.push(Reason::NameClash(pick.path.clone()));
+            reasons.push(Reason::PickedTwice(pick.path.clone()));
             continue;
         }
         if let Some(one) = keep(partial(session, pick, &files), &mut reasons)? {
@@ -92,13 +93,14 @@ pub(super) fn only(
         blobs.extend(one.blob);
         warnings.extend(one.warning);
     }
-    if files.keys().any(|path| !old.contains(path)) {
-        one_spelling(&files)?;
-    }
-    let tree = trees::build(repo, &trees::listed(&files))?;
+    one_spelling(&files, &old)?;
+    let tree = trees::build(repo, &trees::listed(&files), &held)?;
+    let mut stored = held.values().copied().collect();
     tree.ids(&mut stored);
     let (mut index, moved) = index_file::apply(session.index, changes);
-    let extension = trees::build(repo, &trees::indexed(&index))?.extension(&stored);
+    held.extend(session.index.known_trees(repo.hash_kind()));
+    let whole = trees::build(repo, &trees::indexed(&index), &held)?;
+    let extension = whole.extension(&stored);
     let index = settle_and_encode(session, &mut index, &names, extension, moved)?;
     Ok(Content {
         tree,
@@ -109,15 +111,19 @@ pub(super) fn only(
 }
 
 /// A staged change of case, picked by its new name alone, would leave both
-/// names in the tree. Here they are one file.
-fn one_spelling(files: &Listing) -> Outcome<()> {
-    if !select::folds() {
+/// names in the tree. Here they are one file. Two names that HEAD holds already
+/// are let be.
+fn one_spelling(files: &Listing, old: &HashSet<Vec<u8>>) -> Outcome<()> {
+    let new = || files.keys().filter(|path| !old.contains(*path));
+    if !select::folds() || new().next().is_none() {
         return Ok(());
     }
-    let mut seen = HashSet::with_capacity(files.len());
+    let new: HashMap<String, &Vec<u8>> = new().map(|path| (select::fold(path), path)).collect();
     for path in files.keys() {
-        if !seen.insert(select::fold(path)) {
-            return Err(Reason::NameClash(path.clone()).into());
+        if let Some(added) = new.get(&select::fold(path))
+            && *added != path
+        {
+            return Err(Reason::CaseRename((*added).clone()).into());
         }
     }
     Ok(())

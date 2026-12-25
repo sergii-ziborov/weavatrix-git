@@ -57,9 +57,10 @@ fn line(name: Option<String>, email: Option<String>, time: CommitTime) -> Outcom
     ))
 }
 
-/// git drops these around a name, and brackets and newlines inside it.
+/// git drops these around a name, and brackets and newlines inside it. A dot
+/// stays, as in "John Smith Jr."; only old versions of git cut it.
 fn clean(value: &str) -> String {
-    let crud = |c: char| c <= ' ' || ".,:;<>\"\\'".contains(c);
+    let crud = |c: char| c <= ' ' || ",:;<>\"\\'".contains(c);
     value
         .trim_matches(crud)
         .chars()
@@ -73,7 +74,8 @@ mod tests {
 
     #[test]
     fn names_are_cleaned_and_zones_written() {
-        assert_eq!(clean(" .\"Ada <L>\nB\". "), "Ada LB");
+        assert_eq!(clean(" ,\"Ada <L>\nB\"; "), "Ada LB");
+        assert_eq!(clean(" Ada L. Jr. "), "Ada L. Jr.");
         let some = |text: &str| Some(text.to_owned());
         let time = |offset_minutes| CommitTime {
             seconds: 7,
@@ -83,7 +85,7 @@ mod tests {
         assert_eq!(text, "A <a@b> 7 -0330");
         let text = line(some("A"), some("a@b"), time(0)).unwrap();
         assert_eq!(text, "A <a@b> 7 +0000");
-        assert!(line(some(" . "), some("a@b"), time(0)).is_err());
+        assert!(line(some(" , "), some("a@b"), time(0)).is_err());
         assert!(line(some("A"), None, time(0)).is_err());
         assert!(line(some("A"), some("a@b"), time(1440)).is_err());
     }

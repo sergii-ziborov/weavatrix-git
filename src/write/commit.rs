@@ -45,22 +45,26 @@ pub(super) fn run(disk: &Disk, repo: &Repository, request: &CommitRequest) -> Ou
     let target = repo.git_dir().join("index");
     let mut lock = Lock::take(disk, &target)?;
     let clock = lock.made_at();
-    session::with(repo, Purpose::Commit, clock, |session| {
-        let plan = plan(session, request)?;
-        object::store(disk, repo, &plan.objects)?;
-        object::store(disk, repo, std::slice::from_ref(&plan.commit))?;
-        let mut refs = refs::lock(disk, repo, &plan.head, plan.commit.id)?;
-        // Dropped before the locks: after an error our lines go while no other
-        // program can have added its own.
-        let mut logs = Logs::open(disk, repo, &session.rules.config, &plan.head)?;
-        lock.fill(&plan.index)?;
-        lock.publish(&target)?;
-        logs.append(&plan.log)
-            .and_then(|()| refs.publish(repo, &plan.head))
-            .map_err(WriteError::IndexStagedRefNotMoved)?;
-        logs.keep();
-        Ok(done(repo, plan))
-    })
+    // Nothing is published in here, so all of it may run once more.
+    let (plan, mut refs, mut logs) = session::again(|| {
+        session::with(repo, Purpose::Commit, clock, |session| {
+            let plan = plan(session, request)?;
+            object::store(disk, repo, &plan.objects)?;
+            object::store(disk, repo, std::slice::from_ref(&plan.commit))?;
+            let refs = refs::lock(disk, repo, &plan.head, plan.commit.id)?;
+            // Dropped before the locks: after an error our lines go while no
+            // other program can have added its own.
+            let logs = Logs::open(disk, repo, &session.rules.config, &plan.head)?;
+            Ok((plan, refs, logs))
+        })
+    })?;
+    lock.fill(&plan.index)?;
+    lock.publish(&target)?;
+    logs.append(&plan.log)
+        .and_then(|()| refs.publish(repo, &plan.head))
+        .map_err(WriteError::IndexStagedRefNotMoved)?;
+    logs.keep();
+    Ok(done(repo, plan))
 }
 
 fn done(repo: &Repository, plan: Plan) -> CommitDone {
@@ -116,8 +120,11 @@ fn plan(session: &Session<'_>, request: &CommitRequest) -> Outcome<Plan> {
         What::Only(picks) => content::only(session, picks, request.partly_staged, parent_tree)?,
     };
     let tree = content.tree.object.id;
-    let empty = content.tree.object.data.is_empty();
-    if parent_tree == Some(tree) || (parent_tree.is_none() && empty) {
+    let nothing = match parent_tree {
+        Some(old) => content.tree.holds_the_same(repo, old)?,
+        None => content.tree.object.data.is_empty(),
+    };
+    if nothing {
         return Err(Reason::NothingToCommit.into());
     }
     let new: HashSet<ObjectId> = content.blobs.iter().map(|blob| blob.id).collect();

@@ -1,5 +1,7 @@
 //! Tree objects from a sorted list of paths, and the `TREE` index extension.
 
+mod same;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::{
@@ -13,6 +15,9 @@ use crate::{
 
 /// Path to mode and id.
 pub(super) type Listing = BTreeMap<Vec<u8>, (u32, ObjectId)>;
+
+/// Stored trees by folder; the names end with a slash, the root's is empty.
+pub(super) type Stored = HashMap<Vec<u8>, ObjectId>;
 
 pub(super) struct Item<'a> {
     pub path: &'a [u8],
@@ -33,28 +38,24 @@ pub(super) struct Folder {
     files: Vec<(Vec<u8>, u32, ObjectId)>,
 }
 
-/// All files of a stored tree. Trees met go to `known`.
-pub(super) fn flatten(
-    repo: &Repository,
-    root: ObjectId,
-    known: &mut HashSet<ObjectId>,
-) -> Outcome<Listing> {
+/// All files of a stored tree. Trees met go to `stored`.
+pub(super) fn flatten(repo: &Repository, root: ObjectId, stored: &mut Stored) -> Outcome<Listing> {
     fn walk(
         repo: &Repository,
         id: ObjectId,
         prefix: &mut Vec<u8>,
         depth: usize,
-        out: (&mut Listing, &mut HashSet<ObjectId>),
+        out: (&mut Listing, &mut Stored),
     ) -> Outcome<()> {
         check_depth(repo, depth)?;
-        let (listing, known) = out;
-        known.insert(id);
+        let (listing, stored) = out;
+        stored.insert(prefix.clone(), id);
         for entry in repo.tree(id)?.entries {
             let length = prefix.len();
             prefix.extend(&entry.name);
             if entry.kind == EntryKind::Tree {
                 prefix.push(b'/');
-                walk(repo, entry.id, prefix, depth + 1, (listing, known))?;
+                walk(repo, entry.id, prefix, depth + 1, (listing, stored))?;
             } else {
                 listing.insert(prefix.clone(), (entry.mode, entry.id));
             }
@@ -63,7 +64,7 @@ pub(super) fn flatten(
         Ok(())
     }
     let mut listing = Listing::new();
-    walk(repo, root, &mut Vec::new(), 0, (&mut listing, known))?;
+    walk(repo, root, &mut Vec::new(), 0, (&mut listing, stored))?;
     Ok(listing)
 }
 
@@ -104,18 +105,20 @@ pub(super) fn indexed(index: &RawIndex) -> Vec<Item<'_>> {
         .collect()
 }
 
-/// `items` are sorted by path, as the index is. That is also tree order.
-pub(super) fn build(repo: &Repository, items: &[Item<'_>]) -> Outcome<Folder> {
-    folder(repo, items, 0, Vec::new(), 0)
+/// `items` are sorted by path, as the index is. That is also tree order. A tree
+/// in `stored` that says the same is kept, as git keeps it.
+pub(super) fn build(repo: &Repository, items: &[Item<'_>], stored: &Stored) -> Outcome<Folder> {
+    folder((repo, stored), items, 0, Vec::new(), 0)
 }
 
 fn folder(
-    repo: &Repository,
+    from: (&Repository, &Stored),
     items: &[Item<'_>],
     prefix: usize,
     name: Vec<u8>,
     depth: usize,
 ) -> Outcome<Folder> {
+    let (repo, stored) = from;
     check_depth(repo, depth)?;
     let mut data = Vec::new();
     let mut names = HashSet::new();
@@ -145,7 +148,7 @@ fn folder(
             .iter()
             .take_while(|other| other.path.get(..end) == Some(&item.path[..end]))
             .count();
-        let inner = folder(repo, &items[at..at + below], end, own.to_vec(), depth + 1)?;
+        let inner = folder(from, &items[at..at + below], end, own.to_vec(), depth + 1)?;
         at += below;
         partial |= inner.partial;
         // Only intent-to-add files below: git leaves the folder out.
@@ -154,9 +157,16 @@ fn folder(
         }
         folders.push(inner);
     }
+    let mut object = NewObject::new(ObjectKind::Tree, data, repo.hash_kind());
+    let path = items.first().map_or(&b""[..], |item| &item.path[..prefix]);
+    if let Some(old) = stored.get(path).filter(|old| **old != object.id)
+        && let Some(data) = same::old_form(repo, *old, &object.data)
+    {
+        (object.id, object.data) = (*old, data);
+    }
     Ok(Folder {
         name,
-        object: NewObject::new(ObjectKind::Tree, data, repo.hash_kind()),
+        object,
         count: items.len(),
         partial,
         folders,

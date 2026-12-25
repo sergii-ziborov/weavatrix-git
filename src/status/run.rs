@@ -79,8 +79,12 @@ fn missed(scan: &Scan<'_>, found: &mut Gathered) {
     for i in &found.matched {
         met[*i] = true;
     }
+    let mut absent = None;
     for (i, entry) in entries.iter().enumerate() {
-        if met[i] || entry.stage > 0 || entry.assume_valid || entry.skip_worktree {
+        if met[i] || entry.stage > 0 || entry.assume_valid {
+            continue;
+        }
+        if entry.skip_worktree && (!scan.rules.sparse || left_out(scan, &entry.path, &mut absent)) {
             continue;
         }
         let state = if std::str::from_utf8(&entry.path).is_err() {
@@ -102,6 +106,25 @@ fn missed(scan: &Scan<'_>, found: &mut Gathered) {
             found.changed.push((i, state));
         }
     }
+}
+
+/// A sparse checkout left this file out: it is not on disk. `absent` is the
+/// last folder that was found missing, since whole folders are left out.
+fn left_out(scan: &Scan<'_>, path: &[u8], absent: &mut Option<Vec<u8>>) -> bool {
+    if absent.as_ref().is_some_and(|folder| below(path, folder)) {
+        return true;
+    }
+    let missing = |path: &[u8]| {
+        let found = fs::symlink_metadata(scan.full(path));
+        found.is_err_and(|error| gone(&error))
+    };
+    if !missing(path) {
+        return false;
+    }
+    let slashes = path.iter().enumerate().filter(|(_, byte)| **byte == b'/');
+    let folder = slashes.map(|(at, _)| &path[..at]).find(|at| missing(at));
+    *absent = folder.map(<[u8]>::to_vec);
+    true
 }
 
 fn below(path: &[u8], folder: &[u8]) -> bool {

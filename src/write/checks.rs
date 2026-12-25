@@ -128,6 +128,9 @@ fn settings(rules: &WorkRules<'_>, purpose: Purpose, reasons: &mut Vec<Reason>) 
             reasons.push(Reason::ConfigIncomplete(key.to_owned()));
         }
     }
+    if config.get("attr.tree").is_some() {
+        reasons.push(Reason::ConfigIncomplete("attr.tree".to_owned()));
+    }
     let on = |key: &str| config.get(key).is_some() && config.flag(key) != Some(false);
     if on("core.sparsecheckout") {
         reasons.push(Reason::SparseCheckout);

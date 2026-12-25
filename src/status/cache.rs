@@ -6,6 +6,10 @@ use super::{State, stat::Stat};
 use crate::{ObjectId, work_rules::Conversion};
 
 /// Spares a touched but unchanged file from being hashed again.
+///
+/// A file is known by its size and times. On Windows an edit that keeps the
+/// size and puts the old time back is missed, so take a new cache when the user
+/// asks for a refresh, and before a commit.
 #[derive(Debug, Default)]
 pub struct StatusCache {
     pub(super) known: HashMap<Vec<u8>, Remembered>,

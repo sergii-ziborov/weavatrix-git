@@ -55,6 +55,9 @@ pub(super) fn parse_entry(
         *cursor = start
             .checked_add(entry_len.div_ceil(8) * 8)
             .ok_or_else(|| invalid("index entry padding overflow"))?;
+        if *cursor > end {
+            return Err(invalid("truncated index entry"));
+        }
         path
     };
     validate_path(&path)?;

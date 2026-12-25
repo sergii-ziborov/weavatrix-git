@@ -3,7 +3,7 @@
 
 use std::{
     borrow::Cow,
-    fs,
+    env, fs,
     path::{Path, PathBuf},
 };
 
@@ -36,6 +36,10 @@ pub(crate) struct WorkRules<'a> {
     pub symlinks: bool,
     pub trust_ctime: bool,
     pub minimal_stat: bool,
+    /// A skip-worktree file that is on disk counts like any other.
+    pub sparse: bool,
+    /// The attributes come from a tree and not from the work files.
+    attribute_tree: bool,
     autocrlf: Option<bool>,
 }
 
@@ -84,13 +88,13 @@ impl<'a> WorkRules<'a> {
         let attributes = Attributes::load(
             &root,
             repo.common_dir(),
-            &attribute_files(repo, &config),
+            &attribute_files(repo, &root, &config),
             ignore_case,
             copy,
         );
         Ok(Self {
             repo,
-            ignore_base: ignore_base(repo, &config),
+            ignore_base: ignore_base(repo, &root, &config),
             ignore_case,
             file_mode: flag("core.filemode", !cfg!(windows)),
             symlinks: flag("core.symlinks", !cfg!(windows)),
@@ -98,6 +102,10 @@ impl<'a> WorkRules<'a> {
             minimal_stat: config
                 .get("core.checkstat")
                 .is_some_and(|v| v.eq_ignore_ascii_case("minimal")),
+            sparse: flag("core.sparsecheckout", false)
+                && !flag("sparse.expectfilesoutsideofpatterns", false),
+            attribute_tree: config.get("attr.tree").is_some()
+                || env::var_os("GIT_ATTR_SOURCE").is_some(),
             autocrlf,
             attributes,
             config,
@@ -106,6 +114,9 @@ impl<'a> WorkRules<'a> {
     }
 
     pub(crate) fn conversion(&self, path: &[u8]) -> Conversion {
+        if self.attribute_tree {
+            return Conversion::Blocked(Undecided::ConfigUnknown);
+        }
         let found = self.attributes.of(path);
         if let Value::Text(name) = found.get("filter") {
             let runs = ["clean", "process"].iter().any(|step| {
@@ -156,7 +167,7 @@ impl<'a> WorkRules<'a> {
     }
 }
 
-fn attribute_files(repo: &Repository, config: &Config) -> Vec<PathBuf> {
+fn attribute_files(repo: &Repository, root: &Path, config: &Config) -> Vec<PathBuf> {
     let system = match &repo.system_config {
         SystemConfig::None => None,
         other => config::system_file(other)
@@ -165,16 +176,17 @@ fn attribute_files(repo: &Repository, config: &Config) -> Vec<PathBuf> {
     };
     let user = config
         .get("core.attributesfile")
-        .map(config::expand)
+        .map(|path| root.join(config::expand(path)))
         .or_else(|| config::xdg_file("attributes"));
     system.into_iter().chain(user).collect()
 }
 
-/// The user's ignore file, with `info/exclude` above it.
-fn ignore_base(repo: &Repository, config: &Config) -> Chain {
+/// The user's ignore file, with `info/exclude` above it. git reads a relative
+/// path from the top of the work tree, whatever folder it was started in.
+fn ignore_base(repo: &Repository, root: &Path, config: &Config) -> Chain {
     let user = config
         .get("core.excludesfile")
-        .map(config::expand)
+        .map(|path| root.join(config::expand(path)))
         .or_else(|| config::xdg_file("ignore"));
     let info = repo.common_dir().join("info").join("exclude");
     let mut chain = None;

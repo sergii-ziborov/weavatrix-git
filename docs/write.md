@@ -38,6 +38,11 @@ println!("{} on {:?}", done.id, done.branch);
   from `git var GIT_COMMITTER_IDENT`.
 - On Windows a tracked file named in other letters (`readme.MD`) is staged
   under the name the index has; `git add` silently does nothing there.
+- Where `core.fileMode` is off, a mode staged with `git update-index
+  --chmod=+x` is committed with its path. `git commit -- path` leaves it staged
+  and out of the commit.
+- A name staged with a change of letter case only cannot be committed alone
+  (`Reason::CaseRename`): the commit would hold both names. Use `What::Staged`.
 - Work files are never changed.
 
 ## When git has to do it
@@ -48,11 +53,21 @@ act". Git's part are hooks, signing, clean filters and LFS, `ident`, other
 encodings, submodules, a merge, rebase, cherry-pick, revert or bisect in
 progress, split and sparse indexes, sparse checkouts, reftable, SHA-256,
 replace refs, `core.sharedRepository`, and settings or environment variables
-this crate does not follow. There is no amend, discard, branch switch, or
+this crate does not follow, such as `attr.tree`. A file that took the place of
+a folder, or the other way round, is git's as well unless both sides are named
+(`Reason::NameClash`). There is no amend, discard, branch switch, or
 staging by hunk. Unlike `git commit`, no automatic `gc` is started.
 
 `WriteError::RefMoved` and `Reason::Locked` mean that another program was at
-work: look again and retry. A lock is never removed here.
+work: look again and retry. A lock is never removed here. Where `git gc` or
+`git pack-refs` moves a file away during a call, the work is done again as long
+as nothing was published.
+
+While `git pack-refs` or `git gc` runs on Windows, `git commit` can move the
+branch over a commit made just before it, one made here included; its files stay
+staged. In a trace git still used the old `packed-refs`: the new one had the same
+size and was written in the same second. Two git writers lose commits to each
+other too (2 of 1020 in a test without this crate).
 
 ## What a crash leaves
 

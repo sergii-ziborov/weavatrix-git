@@ -1,6 +1,6 @@
 //! The whole index file for a writer: every field, and extensions as bytes.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use super::{CacheTree, EntryStat, IndexEntry, entry::read_u32, extensions, read_entries};
 use crate::{HashKind, ObjectId, Repository, Result, error::invalid};
@@ -70,19 +70,20 @@ impl RawIndex {
         (held.entry.path == path && held.entry.stage == 0).then_some(at)
     }
 
-    /// Ids of the trees git wrote when it last filled the `TREE` extension.
-    pub(crate) fn known_trees(&self, hash: HashKind) -> HashSet<ObjectId> {
-        fn gather(node: &CacheTree, ids: &mut HashSet<ObjectId>) {
-            ids.extend(node.id);
+    /// The trees git wrote when it last filled the `TREE` extension, by folder.
+    /// The names end with a slash; the root's is empty.
+    pub(crate) fn known_trees(&self, hash: HashKind) -> HashMap<Vec<u8>, ObjectId> {
+        fn gather(node: &CacheTree, folder: &[u8], ids: &mut HashMap<Vec<u8>, ObjectId>) {
+            ids.extend(node.id.map(|id| (folder.to_vec(), id)));
             for child in &node.children {
-                gather(child, ids);
+                gather(child, &[folder, &child.name, b"/"].concat(), ids);
             }
         }
-        let mut ids = HashSet::new();
+        let mut ids = HashMap::new();
         if let Some(data) = self.extension(*b"TREE")
             && let Some(root) = extensions::tree_cache(data, hash)
         {
-            gather(&root, &mut ids);
+            gather(&root, b"", &mut ids);
         }
         ids
     }

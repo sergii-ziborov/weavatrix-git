@@ -36,9 +36,15 @@ let mark = repository.mark(MarkScope::GitAndWorkFiles)?;
 - A row is `Undecided` where the engine cannot answer as git would: a checked
   out submodule, a clean or process filter, `ident`,
   `working-tree-encoding`, a setting that could not be read, a file over
-  `max_file_bytes`. `porcelain_v1_z()` is then `None`, `status()` is an error
+  `max_file_bytes`, attributes taken from a tree (`attr.tree`).
+  `porcelain_v1_z()` is then `None`, `status()` is an error
   and `worktree_safety()` is `Unknown`, never `Clean`.
-- `StatusCache` keeps content results, so a touched file is hashed once.
+- In a sparse checkout a file outside the patterns that is on disk counts like
+  any other, as in git.
+- `StatusCache` keeps content results, so a touched file is hashed once. It
+  knows a file by size and times. A tool that edits a file, keeps its size and
+  puts the old time back is not noticed on Windows. Start with a new cache when
+  the user asks for a refresh, and before a commit.
 - Stat data is trusted as git on Windows trusts it: an entry written in the
   same second as the index, or later, is read again.
 

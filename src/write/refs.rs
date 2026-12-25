@@ -98,9 +98,18 @@ fn spelled_so(common: &Path, name: &str) -> bool {
         if fs::symlink_metadata(folder.join(part)).is_err() {
             return true;
         }
-        let exact = fs::read_dir(&folder)
-            .is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name() == part));
-        if !exact {
+        // Not "is it listed": `git pack-refs` may have removed it just now.
+        let names = fs::read_dir(&folder).into_iter().flatten().flatten();
+        let mut other = false;
+        for entry in names {
+            let name = entry.file_name();
+            if name == part {
+                other = false;
+                break;
+            }
+            other |= name.to_string_lossy().to_lowercase() == part.to_lowercase();
+        }
+        if other {
             return false;
         }
         folder.push(part);
@@ -134,11 +143,11 @@ pub(super) fn lock<'d>(
         None
     };
     // Under the locks nobody who respects them can move it any more.
-    let now = read(repo)?;
-    if now != *old {
+    let under_lock = read(repo)?;
+    if under_lock != *old {
         return Err(WriteError::RefMoved {
             expected: old.target,
-            found: now.target,
+            found: under_lock.target,
         });
     }
     Ok(Locked { head, branch })

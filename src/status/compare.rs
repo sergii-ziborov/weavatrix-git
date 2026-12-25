@@ -20,7 +20,7 @@ pub(super) fn entry(
     out: &mut Gathered,
 ) -> State {
     let entry = &scan.index.entries()[i];
-    if entry.assume_valid || entry.skip_worktree {
+    if entry.assume_valid || (entry.skip_worktree && !scan.rules.sparse) {
         return State::Unmodified;
     }
     if entry.intent_to_add {

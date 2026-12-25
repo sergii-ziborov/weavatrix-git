@@ -22,6 +22,8 @@ Needs a 0.4.0 release: new public items, and `status()` now answers as git does.
   `can_commit`. Anything only git can do right is a `Reason`, and nothing is
   written then. This ends the promise of "no write API in any surface"; the
   default build, CLI, MCP server and npm package stay read-only.
+- Read trees with old file modes such as 100664 as git does. `TreeEntry::mode`
+  is now always 100644 or 100755 for a file.
 - Ignore rules follow git's wildmatch and `core.excludesFile`.
 - Read the config files with includes, honour `core.worktree`, verify the
   index checksum, find packs that appear after opening, survive a `git gc` that

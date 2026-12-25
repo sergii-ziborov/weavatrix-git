@@ -1,6 +1,6 @@
 //! One look at the repository: rules, index, and the chosen work files.
 
-use std::{fs, time::Duration};
+use std::{fs, io, thread, time::Duration};
 
 use super::{
     checks::{self, Purpose},
@@ -13,7 +13,7 @@ use super::{
     work_file::{self, Held, Seen, WorkFile, full_path},
 };
 use crate::{
-    ObjectId, ObjectKind, Repository, index::raw::RawIndex, parallel::map_slice,
+    GitError, ObjectId, ObjectKind, Repository, index::raw::RawIndex, parallel::map_slice,
     work_rules::WorkRules,
 };
 
@@ -74,6 +74,34 @@ pub(super) fn with<T>(
         written,
         clock,
     })
+}
+
+/// `git gc` and `git pack-refs` move files under a reader, and Windows denies
+/// access to one that is being deleted. A later look finds them. Only for work
+/// that has published nothing yet: it is done again from the start.
+pub(super) fn again<T>(mut act: impl FnMut() -> Outcome<T>) -> Outcome<T> {
+    for attempt in 0..6 {
+        match act() {
+            Err(WriteError::Git(error)) if moved(&error) => {
+                thread::sleep(Duration::from_millis(5 << attempt));
+            }
+            other => return other,
+        }
+    }
+    act()
+}
+
+fn moved(error: &GitError) -> bool {
+    use io::ErrorKind::{NotFound, PermissionDenied};
+    match error {
+        GitError::NotFound(_) => true,
+        // 32 and 33: Windows shares and locks.
+        GitError::Io(error) => {
+            matches!(error.kind(), NotFound | PermissionDenied)
+                || cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
+        }
+        _ => false,
+    }
 }
 
 /// What one chosen path is to become.
@@ -237,5 +265,31 @@ impl Session<'_> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_moved_is_looked_for_again() {
+        for kind in [io::ErrorKind::NotFound, io::ErrorKind::PermissionDenied] {
+            let mut calls = 0;
+            let found = again(|| {
+                calls += 1;
+                if calls < 3 {
+                    return Err(io::Error::from(kind).into());
+                }
+                Ok(calls)
+            });
+            assert_eq!(found.unwrap(), 3);
+        }
+        let mut calls = 0;
+        let lost: Outcome<()> = again(|| {
+            calls += 1;
+            Err(Reason::IndexDamaged.into())
+        });
+        assert!(lost.is_err() && calls == 1);
     }
 }

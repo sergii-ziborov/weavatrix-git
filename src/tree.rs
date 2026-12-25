@@ -39,7 +39,7 @@ impl Tree {
                 + cursor;
             let mode_text = std::str::from_utf8(&data[cursor..space])
                 .map_err(|_| invalid("tree mode is not ASCII"))?;
-            let mode =
+            let written =
                 u32::from_str_radix(mode_text, 8).map_err(|_| invalid("invalid tree mode"))?;
             cursor = space + 1;
             let nul = data[cursor..]
@@ -60,22 +60,27 @@ impl Tree {
                 .ok_or_else(|| invalid("truncated tree object identifier"))?;
             let id = ObjectId::from_bytes(bytes)?;
             cursor = end;
+            let (mode, kind) = read_mode(written)?;
             entries.push(TreeEntry {
                 mode,
                 name,
                 id,
-                kind: kind_from_mode(mode)?,
+                kind,
             });
         }
         Ok(Self { entries })
     }
 }
 
-fn kind_from_mode(mode: u32) -> Result<EntryKind> {
-    match mode {
-        0o040_000 => Ok(EntryKind::Tree),
-        0o160_000 => Ok(EntryKind::Commit),
-        0o100_644 | 0o100_755 | 0o120_000 => Ok(EntryKind::Blob),
+/// As git reads it: the type, and for a file whether its owner may run it. Old
+/// trees hold modes such as 100664.
+fn read_mode(mode: u32) -> Result<(u32, EntryKind)> {
+    match mode & !0o7777 {
+        0o040_000 => Ok((0o040_000, EntryKind::Tree)),
+        0o160_000 => Ok((0o160_000, EntryKind::Commit)),
+        0o120_000 => Ok((0o120_000, EntryKind::Blob)),
+        0o100_000 if mode & 0o100 != 0 => Ok((0o100_755, EntryKind::Blob)),
+        0o100_000 => Ok((0o100_644, EntryKind::Blob)),
         _ => Err(invalid(format!("unsupported tree mode {mode:o}"))),
     }
 }
@@ -95,9 +100,26 @@ mod tests {
     }
 
     #[test]
+    fn old_modes_are_read_as_git_reads_them() {
+        for (written, read) in [
+            ("100664", 0o100_644),
+            ("100600", 0o100_644),
+            ("100775", 0o100_755),
+            ("100744", 0o100_755),
+            ("120777", 0o120_000),
+            ("40755", 0o040_000),
+        ] {
+            let mut input = format!("{written} name\0").into_bytes();
+            input.extend([7; 20]);
+            let tree = Tree::parse(&input, HashKind::Sha1, 10).unwrap();
+            assert_eq!(tree.entries[0].mode, read, "{written}");
+        }
+    }
+
+    #[test]
     fn rejects_invalid_and_limited_trees() {
         assert!(Tree::parse(b"broken", HashKind::Sha1, 10).is_err());
-        let mut invalid_mode = b"100600 file\0".to_vec();
+        let mut invalid_mode = b"140644 file\0".to_vec();
         invalid_mode.extend([0; 20]);
         assert!(Tree::parse(&invalid_mode, HashKind::Sha1, 10).is_err());
         let mut slash = b"100644 a/b\0".to_vec();

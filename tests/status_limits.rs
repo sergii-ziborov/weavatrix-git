@@ -48,3 +48,33 @@ fn a_cache_spares_a_second_hash() {
     assert_eq!((first.files_hashed, second.files_hashed), (1, 0));
     assert!(first.entries.is_empty() && second.entries.is_empty());
 }
+
+/// What docs/worktree.md warns of: a kept cache may miss an edit that keeps
+/// size and time. A new cache does not.
+#[test]
+fn a_new_cache_sees_an_edit_that_keeps_the_time() {
+    let repo = Fixture::new("false");
+    repo.write("file", "a\n");
+    repo.commit_all();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let write = |data: &str| {
+        repo.write("file", data);
+        let path = repo.path.join("file");
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(old).unwrap();
+    };
+    write("a\n");
+    let opened = repo.open();
+    let options = weavatrix_git::StatusOptions::default();
+    let mut kept = weavatrix_git::StatusCache::default();
+    let first = opened.work_status(&options, &mut kept).unwrap();
+    assert!(first.entries.is_empty());
+    write("Z\n");
+    let mut new = weavatrix_git::StatusCache::default();
+    let fresh = opened.work_status(&options, &mut new).unwrap();
+    assert_eq!(fresh.porcelain_v1_z().unwrap(), b" M file\0");
+    repo.assert_parity("without a cache");
+    let again = opened.work_status(&options, &mut kept).unwrap();
+    // On Windows no time tells of it. Elsewhere the change time does.
+    assert_eq!(again.entries.is_empty(), cfg!(windows));
+}

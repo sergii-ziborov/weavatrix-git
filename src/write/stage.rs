@@ -14,7 +14,7 @@ use super::{
     refs,
     request::StageDone,
     session::{self, Session},
-    trees::{self, Listing},
+    trees::{self, Listing, Stored},
 };
 use crate::{Repository, index::raw::RawIndex};
 
@@ -42,12 +42,17 @@ pub(super) fn run(
     let target = repo.git_dir().join("index");
     let lock = disk.map(|disk| Lock::take(disk, &target)).transpose()?;
     let clock = lock.as_ref().map_or(clock, Lock::made_at);
-    let plan = session::with(repo, Purpose::Stage, clock, |session| match way {
-        Way::In => stage(session, paths),
-        Way::Out => unstage(session, paths),
+    let plan = session::again(|| {
+        let plan = session::with(repo, Purpose::Stage, clock, |session| match way {
+            Way::In => stage(session, paths),
+            Way::Out => unstage(session, paths),
+        })?;
+        if let Some(disk) = disk {
+            object::store(disk, repo, &plan.blobs)?;
+        }
+        Ok(plan)
     })?;
-    if let (Some(disk), Some(mut lock)) = (disk, lock) {
-        object::store(disk, repo, &plan.blobs)?;
+    if let Some(mut lock) = lock {
         lock.fill(&plan.index)?;
         lock.publish(&target)?;
     }
@@ -75,9 +80,9 @@ fn finish(session: &Session<'_>, changes: Vec<Change>) -> Outcome<Vec<u8>> {
     let names: Vec<Vec<u8>> = changes.iter().map(|change| change.path.clone()).collect();
     let (mut index, moved) = index_file::apply(session.index, changes);
     // Trees are only computed to find clashes and to keep the cache honest.
-    let root = trees::build(session.repo, &trees::indexed(&index))?;
     let known = session.index.known_trees(session.repo.hash_kind());
-    let tree = root.extension(&known);
+    let root = trees::build(session.repo, &trees::indexed(&index), &known)?;
+    let tree = root.extension(&known.into_values().collect());
     settle_and_encode(session, &mut index, &names, tree, moved)
 }
 
@@ -99,11 +104,10 @@ pub(super) fn settle_and_encode(
 #[allow(clippy::similar_names)] // held by the index, and HEAD
 fn unstage(session: &Session<'_>, paths: &[&[u8]]) -> Outcome<Plan> {
     let head = refs::read(session.repo)?;
-    let mut known = HashSet::new();
     let head = match head.target {
         Some(id) => {
             let tree = session.repo.commit(id)?.tree;
-            trees::flatten(session.repo, tree, &mut known)?
+            trees::flatten(session.repo, tree, &mut Stored::new())?
         }
         None => Listing::new(),
     };
