@@ -1,6 +1,8 @@
 //! Bounded, read-only MCP surface for local Git evidence.
 
 mod arguments;
+mod changes;
+mod file_diff;
 mod output;
 mod safety;
 mod tools;
@@ -46,7 +48,7 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
     let history_repository = Arc::clone(&repository);
     let diff_repository = Arc::clone(&repository);
 
-    Ok(working_tree_tools(
+    let server = working_tree_tools(
         ConcurrentMcpServer::new("weavatrix-git", env!("CARGO_PKG_VERSION"))
             .instructions(instructions)
             .tool(
@@ -94,63 +96,101 @@ pub fn open_server(path: impl AsRef<Path>) -> Result<ConcurrentMcpServer> {
                 move |context, arguments| tools::diff(context, &diff_repository, &arguments),
             ),
         &repository,
-    ))
+    );
+    Ok(change_tools(server, &repository))
 }
 
-/// The tools that read the working tree and the object manifest.
+/// The tools that read the object manifest and the worktree safety.
 ///
-/// Split out of `open_server` so each stays inside the crate's function-length
-/// budget; the registration order and every schema are unchanged.
+/// Split out of `open_server` to stay inside the function-length budget.
 fn working_tree_tools(
     server: ConcurrentMcpServer,
     repository: &Arc<Repository>,
 ) -> ConcurrentMcpServer {
-    let status_repository = Arc::clone(repository);
     let snapshot_repository = Arc::clone(repository);
     let safety_repository = Arc::clone(repository);
 
     server
         .tool(
+            "git_snapshot",
+            "Read a canonical immutable manifest for one revision with pagination.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "revision": {"type": "string", "default": "HEAD", "maxLength": 256},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200},
+                    "cursor": {"type": "integer", "minimum": 0, "default": 0}
+                },
+                "additionalProperties": false
+            }),
+            move |context, arguments| tools::snapshot(context, &snapshot_repository, &arguments),
+        )
+        .tool(
+            "git_worktree_safety",
+            "Read-only worktree safety: clean, ignored-only, untracked, or dirty tracked. Never mutates.",
+            json!({
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+            }),
+            move |context, arguments| {
+                safety::worktree_safety(context, &safety_repository, &arguments)
+            },
+        )
+}
+
+/// The tools that say what changed: status, branches and one file's diff.
+fn change_tools(server: ConcurrentMcpServer, repository: &Arc<Repository>) -> ConcurrentMcpServer {
+    let status_repository = Arc::clone(repository);
+    let branch_repository = Arc::clone(repository);
+    let file_repository = Arc::clone(repository);
+
+    server
+        .tool(
             "git_status",
-                "Read tracked index/worktree status; untracked files are intentionally excluded.",
-                json!({
-                    "type": "object",
-                    "properties": {
-                        "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200},
-                        "cursor": {"type": "integer", "minimum": 0, "default": 0}
-                    },
-                    "additionalProperties": false
-                }),
-                move |context, arguments| tools::status(context, &status_repository, &arguments),
-            )
-            .tool(
-                "git_snapshot",
-                "Read a canonical immutable manifest for one revision with pagination.",
-                json!({
-                    "type": "object",
-                    "properties": {
-                        "revision": {"type": "string", "default": "HEAD", "maxLength": 256},
-                        "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200},
-                        "cursor": {"type": "integer", "minimum": 0, "default": 0}
-                    },
-                    "additionalProperties": false
-                }),
-                move |context, arguments| {
-                    tools::snapshot(context, &snapshot_repository, &arguments)
+            "Work-tree status as `git status` sees it: staged, unstaged and untracked paths.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "untracked": {"type": "string", "enum": ["normal", "all", "no"], "default": "normal"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 200},
+                    "cursor": {"type": "integer", "minimum": 0, "default": 0}
                 },
-            )
-            .tool(
-                "git_worktree_safety",
-                "Read-only worktree safety: clean, ignored-only, untracked, or dirty tracked. Never mutates.",
-                json!({
-                    "type": "object",
-                    "properties": {},
-                    "additionalProperties": false
-                }),
-                move |context, arguments| {
-                    safety::worktree_safety(context, &safety_repository, &arguments)
+                "additionalProperties": false
+            }),
+            move |context, arguments| changes::status(context, &status_repository, &arguments),
+        )
+        .tool(
+            "git_branches",
+            "Local and remote-tracking branches, with ahead/behind against their upstreams.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": ["all", "local", "remote"], "default": "all"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+                    "cursor": {"type": "integer", "minimum": 0, "default": 0}
                 },
-            )
+                "additionalProperties": false
+            }),
+            move |context, arguments| changes::branches(context, &branch_repository, &arguments),
+        )
+        .tool(
+            "git_file_diff",
+            "Line diff of one file: HEAD to work file, HEAD to index, or index to work file.",
+            json!({
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                    "path": {"type": "string", "minLength": 1, "maxLength": 4096},
+                    "compare": {"type": "string", "enum": ["work", "staged", "unstaged"], "default": "work"},
+                    "context": {"type": "integer", "minimum": 0, "maximum": 20, "default": 3},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 400},
+                    "cursor": {"type": "integer", "minimum": 0, "default": 0}
+                },
+                "additionalProperties": false
+            }),
+            move |context, arguments| file_diff::file_diff(context, &file_repository, &arguments),
+        )
 }
 
 fn mcp_limits() -> Limits {

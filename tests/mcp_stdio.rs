@@ -137,10 +137,12 @@ fn subprocess_serves_a_fragmented_read_only_session() {
     assert!(stdout.contains("\"name\":\"git_diff\""), "{stdout}");
     assert!(stdout.contains("\"name\":\"git_status\""), "{stdout}");
     assert!(stdout.contains("\"name\":\"git_snapshot\""), "{stdout}");
+    assert!(stdout.contains("\"name\":\"git_branches\""), "{stdout}");
+    assert!(stdout.contains("\"name\":\"git_file_diff\""), "{stdout}");
     // No feature may add a tool that writes: CI runs this with all of them.
     let list = lines.iter().find(|line| line.contains("\"tools\":["));
     let names = list.expect("tool list").matches("\"name\":\"git_").count();
-    assert_eq!(names, 6, "{stdout}");
+    assert_eq!(names, 8, "{stdout}");
     assert!(stdout.contains("\"structuredContent\""), "{stdout}");
     assert!(stdout.contains("\"commits\""), "{stdout}");
     assert!(stdout.contains("\"changes\""), "{stdout}");
@@ -181,4 +183,32 @@ fn subprocess_rejects_an_oversized_frame_and_recovers() {
         "{stdout}"
     );
     assert!(stdout.contains("\"id\":7"), "{stdout}");
+}
+
+#[test]
+fn subprocess_gives_no_file_diff_in_a_bare_repository() {
+    let (repository, _) = fixture();
+    git(&repository, &["config", "core.bare", "true"]);
+    let mut child = server(&repository.join(".git"));
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    stdin
+        .write_all(
+            concat!(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":",
+                "{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},",
+                "\"clientInfo\":{\"name\":\"test\",\"version\":\"1\"}}}\n",
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":",
+                "{\"name\":\"git_file_diff\",\"arguments\":{\"path\":\"alpha.txt\"}}}\n"
+            )
+            .as_bytes(),
+        )
+        .expect("write requests");
+    drop(stdin);
+    let output = child.wait_with_output().expect("wait for MCP server");
+    fs::remove_dir_all(&repository).expect("remove fixture");
+    let stdout = String::from_utf8(output.stdout).expect("UTF-8 stdout");
+    assert!(
+        stdout.contains("a bare repository has no work tree"),
+        "{stdout}"
+    );
 }

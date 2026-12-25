@@ -2,10 +2,21 @@
 
 All notable changes are documented here.
 
-## Unreleased
+## 0.4.0 - 2026-12-25
 
-Needs a 0.4.0 release: new public items, and `status()` now answers as git does.
+New public items, and `status()` now answers as git does.
 
+- MCP: new read-only tools `git_branches` (upstream, ahead and behind) and
+  `git_file_diff` (hunks of one file: HEAD to work file, HEAD to index or index
+  to work file). Output is paged and capped, and a cut is said. Ignored files
+  are not served and linked folders are not followed.
+- MCP: `git_status` now lists untracked paths and takes `untracked`: `normal`
+  (default), `all` or `no`. Its field names are the same. What changed for a
+  client: rows may say `untracked`; a path that cannot be decided is a row
+  `undecided` with a `reason`, no longer an error of the whole call; a file
+  replaced by a folder is `deleted`, as git says, no longer `type-changed`;
+  `revision` is `worktree`, and `tracked` only with `untracked: "no"`. The other
+  tools keep their names and shape and follow the fixes below.
 - Add `Repository::work_status()`: the rows of `git status --porcelain=v1`,
   with untracked and ignored paths, line-end rules, stat data of the index, a
   parallel scan and a caller-kept `StatusCache`.

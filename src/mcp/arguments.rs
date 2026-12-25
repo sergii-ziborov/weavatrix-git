@@ -47,6 +47,44 @@ pub fn optional_i64(arguments: &Value, name: &str) -> Result<Option<i64>, String
     }
 }
 
+/// One of `allowed`; the first is the default.
+pub fn choice(
+    arguments: &Value,
+    name: &str,
+    allowed: &[&'static str],
+) -> Result<&'static str, String> {
+    object(arguments)?;
+    let Some(value) = arguments.get(name) else {
+        return Ok(allowed[0]);
+    };
+    allowed
+        .iter()
+        .find(|choice| matches!(value, Value::String(text) if text == **choice))
+        .copied()
+        .ok_or_else(|| format!("{name} must be one of {}", allowed.join(", ")))
+}
+
+/// A required path inside the work tree.
+pub fn file<'a>(arguments: &'a Value, name: &str) -> Result<&'a str, String> {
+    object(arguments)?;
+    match arguments.get(name) {
+        Some(Value::String(value)) if !value.is_empty() && value.len() <= 4096 => Ok(value),
+        Some(Value::String(_)) => Err(format!("{name} must contain 1 to 4096 bytes")),
+        Some(_) => Err(format!("{name} must be a string")),
+        None => Err(format!("{name} is required")),
+    }
+}
+
+/// A small number from 0 to `maximum`.
+pub fn bounded(arguments: &Value, name: &str, default: u32, maximum: u32) -> Result<u32, String> {
+    object(arguments)?;
+    let value = usize_value(arguments, name, default as usize)?;
+    u32::try_from(value)
+        .ok()
+        .filter(|value| *value <= maximum)
+        .ok_or_else(|| format!("{name} must be between 0 and {maximum}"))
+}
+
 pub fn object(arguments: &Value) -> Result<(), String> {
     if matches!(arguments, Value::Object(_)) {
         Ok(())

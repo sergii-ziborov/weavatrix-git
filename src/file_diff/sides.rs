@@ -1,6 +1,6 @@
 //! Loading one side of a diff from a blob, HEAD, the index or the work tree.
 
-use std::fs;
+use std::{fs, path::Path};
 
 use super::{DiffBody, DiffFile};
 use crate::{
@@ -81,6 +81,12 @@ impl Repository {
             return Ok(Side::Unread(DiffBody::Undecided(Undecided::NameNotUnicode)));
         };
         let full = rules.root.join(name);
+        // git does not look through a linked folder: the file is not there,
+        // and what the link points to may be outside the work tree.
+        let folders = full.ancestors().skip(1).take(name.matches('/').count());
+        if folders.into_iter().any(is_link) {
+            return Ok(Side::Absent);
+        }
         let held = entry_at(index, path, 0).or_else(|| entry_at(index, path, 2));
         let metadata = match fs::symlink_metadata(&full) {
             Ok(metadata) if !metadata.is_dir() => metadata,
@@ -115,6 +121,10 @@ impl Repository {
         };
         Ok(Side::Held(file, stored))
     }
+}
+
+fn is_link(folder: &Path) -> bool {
+    fs::symlink_metadata(folder).is_ok_and(|metadata| metadata.file_type().is_symlink())
 }
 
 fn work_mode(metadata: &fs::Metadata, held: Option<u32>, rules: &WorkRules<'_>) -> u32 {

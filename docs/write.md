@@ -100,7 +100,7 @@ larger than git's until `git gc` packs them.
 ## Speed
 
 Median of 7 on Windows with git 2.54, on a clone with 670 files, other builds
-running. Opening the repository is included for `stage`, not for `commit`.
+running, measured on the 0.4.0 code before its release. Opening the repository is included for `stage`, not for `commit`.
 
 | Operation | here | git |
 | --- | ---: | ---: |

@@ -1,4 +1,4 @@
-//! Dependency-free, **read-only** Git repository intelligence.
+//! Dependency-free Git repository intelligence, **read-only** by default.
 //!
 //! The Rust library, CLI, and optional MCP/npm server all parse repository
 //! storage directly. They never launch Git, execute hooks, contact remotes, or
@@ -57,6 +57,11 @@ mod work_rules;
 mod worktree_safety;
 #[cfg(feature = "write")]
 pub mod write;
+
+/// The README's Rust examples, compiled by `cargo test --doc --all-features`.
+#[cfg(all(doctest, feature = "write"))]
+#[doc = include_str!("../README.md")]
+struct Readme;
 
 pub use ahead_behind::Tracking;
 pub use backend::{MemoryObjectBackend, ObjectBackend};

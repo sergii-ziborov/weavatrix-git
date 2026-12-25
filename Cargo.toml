@@ -1,6 +1,6 @@
 ﻿[package]
 name = "weavatrix-git"
-version = "0.3.4"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Read-only Git evidence: library, CLI, and optional MCP server. Never writes unless the opt-in `write` feature is on."

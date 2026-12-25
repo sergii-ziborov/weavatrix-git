@@ -39,7 +39,6 @@ jobs:
           DESCRIPTION_LENGTH="$(node -p "Array.from(require('./server.json').description).length")"
 
           [[ "$PACKAGE_NAME" == "weavatrix-git" ]]
-          [[ "$VERSION" == "0.3.1" ]]
           [[ "$MCP_NAME" == "io.github.Weavatrix/weavatrix-git" ]]
           [[ "$LICENSE" == "MIT" ]]
           [[ "$SERVER_NAME" == "$MCP_NAME" ]]

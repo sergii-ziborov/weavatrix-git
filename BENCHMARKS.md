@@ -3,6 +3,9 @@
 Benchmarks are evidence, not a permanent ranking. Storage, antivirus, CPU
 power state, pack shape, and Git build affect results.
 
+All results below date from 2026-07-27, versions 0.1.0 to 0.2.0. They were not
+measured again for 0.4.0, which rewrote the work-tree status.
+
 ## Rules
 
 Each harness:

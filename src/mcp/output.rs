@@ -2,7 +2,7 @@ use std::str;
 
 use mcport::{Value, json};
 
-use crate::{Commit, EntryKind, Signature, StatusKind, TreeEntry};
+use crate::{Commit, EntryKind, Signature, State, TreeEntry, Undecided};
 
 pub(super) fn commit_value(commit: &Commit, include_message: bool) -> Value {
     json!({
@@ -57,14 +57,31 @@ pub(super) fn path(bytes: &[u8]) -> (String, Option<String>) {
     }
 }
 
-pub(super) fn status_kind(value: StatusKind) -> &'static str {
+pub(super) fn state_name(value: &State) -> &'static str {
     match value {
-        StatusKind::Unmodified => "unmodified",
-        StatusKind::Added => "added",
-        StatusKind::Modified => "modified",
-        StatusKind::Deleted => "deleted",
-        StatusKind::TypeChanged => "type-changed",
-        StatusKind::Unmerged => "unmerged",
+        State::Unmodified => "unmodified",
+        State::Added => "added",
+        State::Modified => "modified",
+        State::Deleted => "deleted",
+        State::TypeChanged => "type-changed",
+        State::Unmerged(_) => "unmerged",
+        State::Untracked => "untracked",
+        State::Ignored => "ignored",
+        State::Undecided(_) => "undecided",
+    }
+}
+
+pub(super) fn undecided_name(value: &Undecided) -> &'static str {
+    match value {
+        Undecided::Submodule => "submodule",
+        Undecided::Filter(_) => "filter",
+        Undecided::Ident => "ident",
+        Undecided::Encoding(_) => "encoding",
+        Undecided::ConfigUnknown => "config-unknown",
+        Undecided::MissingObject => "missing-object",
+        Undecided::TooLarge => "too-large",
+        Undecided::NameNotUnicode => "name-not-unicode",
+        Undecided::Unreadable => "unreadable",
     }
 }
 

@@ -1,7 +1,7 @@
 ﻿{
   "name": "weavatrix-git",
-  "version": "0.3.4",
-  "description": "Blazingly fast, bounded, read-only Git MCP server for AI coding agents.",
+  "version": "0.4.0",
+  "description": "Bounded, read-only Git MCP server for AI coding agents: status, diffs, branches and history.",
   "mcpName": "io.github.Weavatrix/weavatrix-git",
   "bin": {
     "weavatrix-git-mcp": "npm/bin.js"

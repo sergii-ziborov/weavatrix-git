@@ -2,7 +2,7 @@ use mcport::{RequestContext, ToolReply, Value, json};
 
 use super::{
     arguments,
-    output::{commit_value, entry_kind, lower_debug, page_result, path, status_kind, tree_entry},
+    output::{commit_value, entry_kind, lower_debug, page_result, path, tree_entry},
 };
 use crate::{HistoryOptions, Repository};
 
@@ -113,42 +113,6 @@ pub fn diff(context: &RequestContext, repository: &Repository, arguments: &Value
     })())
 }
 
-pub fn status(context: &RequestContext, repository: &Repository, arguments: &Value) -> ToolReply {
-    reply((|| {
-        let page = arguments::page(arguments, 200, 1000)?;
-        active(context)?;
-        progress(context, 0.0, "reading tracked status")?;
-        let entries = repository.status().map_err(message)?;
-        active(context)?;
-        let total = entries.len();
-        let values = entries
-            .into_iter()
-            .skip(page.cursor)
-            .take(page.limit)
-            .enumerate()
-            .map(|(index, entry)| {
-                periodic(context, index)?;
-                let (path, path_hex) = path(&entry.path);
-                Ok(json!({
-                    "path": path,
-                    "pathHex": path_hex,
-                    "index": status_kind(entry.index),
-                    "worktree": status_kind(entry.worktree)
-                }))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        progress(context, 1.0, "status ready")?;
-        Ok(page_result(
-            "tracked",
-            values,
-            page.cursor,
-            total,
-            true,
-            "entries",
-        ))
-    })())
-}
-
 pub fn snapshot(context: &RequestContext, repository: &Repository, arguments: &Value) -> ToolReply {
     reply((|| {
         let revision = arguments::revision(arguments, "revision", Some("HEAD"))?;
@@ -192,7 +156,7 @@ pub(super) fn active(context: &RequestContext) -> Result<(), String> {
     }
 }
 
-fn periodic(context: &RequestContext, index: usize) -> Result<(), String> {
+pub(super) fn periodic(context: &RequestContext, index: usize) -> Result<(), String> {
     if index.is_multiple_of(64) {
         active(context)
     } else {
